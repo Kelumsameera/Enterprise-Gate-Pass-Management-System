@@ -1,0 +1,26 @@
+# API server on Render. Steps: docs/render-deployment.md
+services:
+  - type: web
+    name: gpms-api
+    runtime: node
+    region: singapore
+    # The free plan sleeps after 15 minutes: reminders and emails would stop.
+    plan: starter
+    branch: main
+    autoDeployTrigger: "off"
+    # One server only, so live updates and limits are simple to follow.
+    numInstances: 1
+    buildCommand: npm ci --omit=dev -w backend
+    startCommand: node backend/src/server.ts
+    healthCheckPath: /api/v1/health/ready
+    envVars:
+      - { key: NODE_VERSION, value: "24" }
+      - { key: NODE_ENV, value: production }
+      - { key: DEPLOYMENT_MODE, value: cloud }
+      - { key: TRUST_PROXY, value: "2" }
+      # Render asks for these two. Never write their values in this file.
+      - { key: APP_URL, sync: false }
+      - { key: MONGODB_URI, sync: false }
+      # Render makes these two. Keep a secure copy of APP_KEY: without it, encrypted records cannot be read.
+      - { key: APP_KEY, generateValue: true }
+      - { key: PROXY_SECRET, generateValue: true }
