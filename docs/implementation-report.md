@@ -2,7 +2,7 @@
 
 **Date:** 3 December 2026. **Project:** Gate Pass Management System, continued in its existing project folder. Nothing was rebuilt.
 
-**Result:** the application works in tests on a development computer. It has **not been deployed** and is [not ready for production](production-readiness.md).
+**Result:** the application works in tests on a development computer. Only a [preview of the web pages](vercel-deployment.md) is on Vercel, without an API server. The system is **not in use anywhere** and is [not ready for production](production-readiness.md).
 
 ## Requirements
 
@@ -27,7 +27,8 @@
 | Copy from PostgreSQL to MongoDB | Implemented and verified | Copy compared record by record, with test data only |
 | Email | Implemented but not verified | Tested with a local mail server only |
 | Factory and public server sharing one database | Implemented but not verified | Several API processes tested on one computer, not on real servers |
-| Docker, nginx, HTTPS, Vercel, Coolify | Blocked by environment | Files written, never run |
+| Web app on Vercel | Partially implemented | A preview was built. Signing in needs a public API server, which does not exist yet |
+| Docker, nginx, HTTPS on a company server, Coolify | Blocked by environment | Files written, never run |
 | Cameras, scanners and other gate devices | Blocked by environment | A simulated camera and typed codes were used |
 | User acceptance | Awaiting organizational approval | [Checklist](uat-checklist.md) ready |
 | Company policies | Awaiting organizational approval | [25 open questions](business-policy-decisions.md) |
@@ -35,7 +36,7 @@
 
 ## Test results
 
-All of these ran in a fresh clone of the repository, after `npm ci`.
+All of these ran in a fresh clone from GitHub (commit `fc4ad82`), after `npm ci`. Only documents and the Vercel install setting changed after that.
 
 | Check | Result |
 |---|---|
@@ -43,11 +44,11 @@ All of these ran in a fresh clone of the repository, after `npm ci`.
 | `npm test`, on a real MongoDB with restricted rights | 92 of 92 pass |
 | Browser tests: Chrome | 40 of 40 pass |
 | Edge | 39 pass, 1 does not apply |
-| Firefox | 38 pass, 1 failed, 1 does not apply |
-| WebKit, the engine of Safari | 38 pass, 1 failed, 1 does not apply |
+| Firefox | 39 pass, 1 does not apply |
+| WebKit, the engine of Safari | 39 pass, 1 does not apply |
 | Android phone size, tablet size | 32 of 32 pass on each |
 
-The same test failed in Firefox and WebKit: a visitor's entry at the gate. In Firefox it left the page before the entry was saved, and it now waits. In WebKit the list of people did not open once, and the cause was not found. Afterwards the test passed 10 of 10 times in both.
+In an earlier full run, one test failed in Firefox and WebKit: a visitor's entry at the gate. In Firefox it left the page before the entry was saved, and it now waits. In WebKit the list of people did not open once, and the cause was not found. It has passed every time since, in both.
 
 ### Speed with 200,000 past passes
 

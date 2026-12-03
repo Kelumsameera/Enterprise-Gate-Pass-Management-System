@@ -208,7 +208,8 @@ More in [troubleshooting](docs/troubleshooting.md).
 
 ## Known limits
 
-- Docker, HTTPS, Vercel, real email, real Google sign-in and gate devices have not been tested.
+- Vercel has only a preview of the web pages, without sign-in.
+- Docker, HTTPS on a company server, real email, real Google sign-in and gate devices have not been tested.
 - The company has not yet answered [the open questions](docs/business-policy-decisions.md).
 - The Sinhala text has not been checked by a native reviewer.
 - Without a database connection, no pass can be checked. The gate then uses the [emergency procedure](docs/emergency-gate-procedure.md).

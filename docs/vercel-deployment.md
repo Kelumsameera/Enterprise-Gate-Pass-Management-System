@@ -1,6 +1,6 @@
 # Web app on Vercel
 
-> Not deployed or tested. Based on Vercel's documentation, read on 3 December 2026.
+> A preview of the web app was built on Vercel on 3 December 2026. There is no public API server yet, so signing in there does not work and the pages show "The server is not available right now".
 
 Only the web app runs on Vercel. The API needs a process that keeps running, for live updates, reminders and email, so it goes on a normal server. [Why and how they fit together](hybrid-deployment.md)
 
@@ -21,7 +21,11 @@ Only the web app runs on Vercel. The API needs a process that keeps running, for
 4. Deploy. After changing either variable, deploy again.
 5. Put the Vercel address first in `APP_URL` on both API servers.
 
-Never enter `MONGODB_URI` or `APP_KEY` in Vercel. The web app does not need them.
+Never enter `MONGODB_URI` or `APP_KEY` in Vercel. The web app does not need them. Do not set `NODE_ENV` either: Vercel does that.
+
+`frontend/vercel.json` sets the install command. Without it, Vercel installs only the packages of `frontend`, and the build stops because TypeScript is in the main folder.
+
+Vercel's free Hobby plan is for personal, non-commercial use. Company use needs a paid plan.
 
 ## Limits to test
 
