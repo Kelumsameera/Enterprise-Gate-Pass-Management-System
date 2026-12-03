@@ -1,0 +1,51 @@
+# Security
+
+## Controls
+
+| Risk | Control |
+|---|---|
+| Stolen passwords | scrypt hashes; minimum 12 characters; lockout for 15 minutes after 5 failures; authenticator app, which can be made compulsory for administrators |
+| Stolen sessions | HttpOnly, SameSite cookie, only its hash is stored; idle and maximum time limits; users can end their own sessions |
+| Cross-site requests | CSRF token and Origin check on every change |
+| Script injection | React escaping and a per-page Content Security Policy |
+| Query injection | Input is checked against a strict schema, and text is never run as a query |
+| Reading other people's data | Every query is limited by role, department, gate and ownership; records outside your scope look as if they do not exist |
+| Guessing a number at the gate | Finding a pass by employee, vehicle or pass number never authorises it. The usual checks run again, the officer confirms identity, and the way it was found is recorded |
+| Guardroom records used as passes | They are never approved and do not let anyone through |
+| Profile photos seen by others | Only the owner, security officers and people who may see employee records can open them. A photo someone added themselves is marked as not checked |
+| Taking over an account through its email | A new address must be confirmed with a code |
+| Strangers asking for accounts | A request gives no access until HR or an administrator approves it. The reply never shows whether an employee number exists. HR can give only the Employee role |
+| Forged Google sign-ins | State, nonce and PKCE are checked for each sign-in. Only a connected and approved account gets in, and multi-factor sign-in still applies |
+| Locked out of the system | The last active Super Admin cannot be removed |
+| Self-approval | Refused by the API, including through delegation |
+| Forged or copied QR codes | 256-bit random codes containing no personal data; checked against the server each time; replaceable; a used movement cannot be repeated |
+| Harmful uploads | PDF, PNG and JPEG only, checked by content. Photos are drawn again, which removes location and hidden data |
+| Altered history | Audit and movement records are append-only, and a keyed hash chain reveals changes made directly in the database |
+| Leaked database | Visitor contacts, QR codes and authenticator secrets are encrypted with AES-256-GCM |
+| Network snooping | HTTPS with TLS 1.3 only, in the supplied proxy settings; the database is reached over TLS |
+| Over-powerful application account | The API's database account cannot remove collections or edit history |
+
+The **Super Admin** role cannot approve requests or record gate movements. It can, however, manage accounts and roles, so review those changes in the audit log. One person can also hold extra permissions on top of their roles. Giving them needs both the right to manage users and the right to manage roles, and nobody can change their own or hand out administrative rights they lack.
+
+## Secrets
+
+`APP_KEY` protects encrypted data, QR codes and audit seals. Keep a copy in the company's password vault, separate from the backups. Without it, a restored system cannot read that data. It cannot be changed later without re-encrypting the data, which is not automated.
+
+## Review results
+
+- Automated tests cover sign-in, lockout, MFA, CSRF, access between departments and gates, uploads, self-approval, replay, simultaneous actions and audit tampering. They run with the restricted database rights.
+- The review was done by the developer. **An independent penetration test has not been done** and is advised before production.
+
+## Known limits
+
+- Whoever approves a new account must make sure it is the right person, by asking for the request number.
+- Uploaded files are not scanned for viruses.
+- Personal data is kept until a [retention policy](data-retention.md) is agreed.
+- The company has not approved storing its records in MongoDB Atlas.
+
+## If something looks wrong
+
+1. Suspend the account under **Users and roles**. This ends its sessions.
+2. Revoke affected passes, or replace their QR codes.
+3. Open **Audit log** and choose **Check integrity**.
+4. Keep the server logs. Each error message includes a request ID that appears in them.

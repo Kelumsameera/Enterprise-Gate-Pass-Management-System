@@ -1,0 +1,567 @@
+import AxeBuilder from '@axe-core/playwright';
+import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
+import jsqrModule from 'jsqr';
+import { PNG } from 'pngjs';
+import { writeFileSync } from 'node:fs';
+import { layoutFaults } from './layout.ts';
+
+const jsQR = jsqrModule as unknown as typeof jsqrModule.default;
+const open = new Map<string, Page>();
+async function as(browser: Browser, username: string) {
+  const known = open.get(username);
+  if (known) return known;
+  const page = await (await browser.newContext(test.info().project.use as object)).newPage();
+  // WebKit reports same-site requests cancelled by a page change this way.
+  page.on('pageerror', (e) => { if (!(browser.browserType().name() === 'webkit' && /localhost:3100\S* due to access control checks\.$/.test(e.message))) throw e; });
+  page.on('console', (m) => { if (m.type() === 'error' && /Content Security|hydrat/i.test(m.text())) throw new Error(m.text()); });
+  await page.goto('/login');
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill('DevPassword#2026');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.locator('header.top')).toBeVisible();
+  // These tests read English. The language tests of an earlier browser leave the accounts in Sinhala.
+  if ((await page.locator('html').getAttribute('lang')) === 'si') {
+    const csrf = (await (await page.request.get('/api/v1/auth/me')).json()).data.csrfToken;
+    await page.request.put('/api/v1/auth/language', { data: { language: 'en' }, headers: { 'X-CSRF-Token': csrf, Origin: 'http://localhost:3100' } });
+    await page.reload();
+  }
+  await expect(page.getByRole('heading', { level: 1, name: /Hello/ })).toBeVisible();
+  open.set(username, page);
+  return page;
+}
+// WebKit shares six connections between all its windows, and every signed-in page keeps one open for live updates.
+test.afterEach(async ({ browserName }) => {
+  if (browserName !== 'webkit') return;
+  for (const p of open.values()) await p.context().close();
+  open.clear();
+});
+async function approve(page: Page, passNo: string) {
+  await page.goto('/approvals');
+  await page.getByRole('row', { name: new RegExp(passNo) }).getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText(`${passNo} approved.`)).toBeVisible();
+}
+
+async function menu(page: Page) {
+  // On small screens the navigation is behind the menu button.
+  const link = page.getByRole('link', { name: 'Gate passes', exact: true });
+  if (!(await link.isVisible()) || (await link.boundingBox())!.x < 0) await page.getByRole('button', { name: 'Toggle menu' }).click();
+}
+async function readQr(page: Page, passNo: string) {
+  const img = page.getByAltText(`QR code for ${passNo}`);
+  await expect(img).toBeVisible({ timeout: 10_000 });
+  await expect(img).toHaveAttribute('src', /^data:/);
+  const png = PNG.sync.read(Buffer.from((await img.getAttribute('src'))!.split(',')[1], 'base64'));
+  return { png, code: jsQR(new Uint8ClampedArray(png.data), png.width, png.height)!.data };
+}
+async function issuePass(browser: Browser, purpose: string) {
+  const employee = await as(browser, 'employee');
+  await employee.goto('/passes/new');
+  await employee.getByRole('main').getByRole('link', { name: /Employee Gate Pass/ }).click();
+  await employee.getByText('Official', { exact: true }).click();
+  await employee.getByLabel('Reason').selectOption('Temporary exit');
+  await employee.getByLabel('Purpose').fill(purpose);
+  await employee.getByRole('button', { name: 'Submit request' }).click();
+  await expect(employee.getByText('Executive approval').first()).toBeVisible();
+  const passNo = (await employee.getByRole('heading', { level: 1 }).textContent())!;
+  await approve(await as(browser, 'executive'), passNo);
+  await approve(await as(browser, 'manager'), passNo);
+  // Live update: the employee's open page shows the QR without a reload.
+  return { passNo, ...(await readQr(employee, passNo)) };
+}
+
+test('request, approve, scan out and back in', async ({ browser }) => {
+  console.log(`${test.info().project.name}: ${browser.browserType().name()} ${browser.version()}`);
+  const { code } = await issuePass(browser, 'Collect documents from the bank');
+  expect(code).toMatch(/^GPMS1:[\w-]{43}$/);
+
+  const gate = await as(browser, 'security');
+  await gate.goto('/gate');
+  await gate.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  for (const move of ['exit', 'entry']) {
+    await gate.getByLabel('Scan with a handheld scanner').fill(code);
+    await gate.keyboard.press('Enter');
+    await expect(gate.getByText(move === 'exit' ? 'Movement Authorized: Exit' : 'Movement Authorized: Entry')).toBeVisible();
+    await gate.getByRole('button', { name: new RegExp(`Record ${move}`, 'i') }).click();
+    await expect(gate.getByText(new RegExp(`${move} recorded`, 'i')).last()).toBeVisible();
+  }
+  await gate.getByLabel('Scan with a handheld scanner').fill(code);
+  await gate.keyboard.press('Enter');
+  await expect(gate.getByText(/This pass has already been used\./)).toBeVisible();
+});
+
+test('a handheld scan is never lost and never confirms another person', async ({ browser }) => {
+  const first = await issuePass(browser, 'First'), second = await issuePass(browser, 'Second');
+  const gate = await as(browser, 'security');
+  await gate.goto('/gate');
+  await gate.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  // Focus is on a button, as after a click. The scanner types and presses Enter.
+  await gate.getByRole('button', { name: 'Shift summary' }).focus();
+  await gate.keyboard.type(first.code);
+  await gate.keyboard.press('Enter');
+  await expect(gate.getByText(first.passNo).first()).toBeVisible();
+  // The next person scans while the officer is still typing a note for the first.
+  await gate.getByLabel('Note').fill('late');
+  await gate.getByLabel('Note').focus();
+  await gate.keyboard.type(second.code);
+  await gate.keyboard.press('Enter');
+  await expect(gate.locator('.verdict')).toContainText(second.passNo);
+  await gate.goto('/monitor');
+  await gate.getByRole('tab', { name: 'Recent movements' }).click();
+  await expect(gate.getByRole('link', { name: first.passNo })).toHaveCount(0);
+});
+
+test('camera reads a code (simulated camera)', async ({ browser }) => {
+  test.skip(test.info().project.name !== 'chrome', 'only Chromium can play a file as a camera');
+  const { png, passNo } = await issuePass(browser, 'Camera');
+  // A still 640 x 480 video of the QR code in the format Chromium accepts.
+  const W = 640, H = 480, y = Buffer.alloc(W * H, 255), off = { x: (W - 400) / 2, y: 40 };
+  for (let j = 0; j < 400; j++) for (let i = 0; i < 400; i++)
+    y[(j + off.y) * W + i + off.x] = png.data[(Math.floor((j * png.height) / 400) * png.width + Math.floor((i * png.width) / 400)) * 4];
+  const file = test.info().outputPath('camera.y4m'), frame = Buffer.concat([Buffer.from('FRAME\n'), y, Buffer.alloc((W * H) / 2, 128)]);
+  writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F30:1 Ip A1:1 C420\n`), frame, frame, frame]));
+  const own = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${file}`] });
+  const page = await (await own.newContext({ baseURL: 'http://localhost:3100' })).newPage();
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('security');
+  await page.getByLabel('Password').fill('DevPassword#2026');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /Hello/ })).toBeVisible();
+  await page.goto('/gate');
+  await page.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  await page.getByRole('button', { name: 'Use camera' }).click();
+  await expect(page.locator('.verdict')).toContainText(passNo);
+  await own.close();
+});
+
+test('blocked camera and lost connection are explained, and never allow passage', async ({ browser }) => {
+  const gate = await as(browser, 'security');
+  await gate.goto('/gate');
+  const hasCameraApi = await gate.evaluate(() => {
+    if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('', 'NotAllowedError'));
+    return !!navigator.mediaDevices;
+  });
+  await gate.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  await gate.getByRole('button', { name: 'Use camera' }).click();
+  await expect(gate.getByText(hasCameraApi ? 'Camera access is blocked' : 'only works over a secure')).toBeVisible();
+  await gate.route('**/gate/verify', (r) => r.abort());
+  await gate.getByLabel('Scan with a handheld scanner').fill('GPMS1:x');
+  await gate.keyboard.press('Enter');
+  await expect(gate.getByText('Do not allow passage').first()).toBeVisible();
+  await expect(gate.getByRole('button', { name: /^Record/ })).toHaveCount(0);
+  await gate.unroute('**/gate/verify');
+});
+
+test('credentials cannot be sent before the page is ready', async ({ browser }) => {
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  for (const path of ['/login', '/set-password']) {
+    await page.goto('http://localhost:3100' + path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('form, input')).toHaveCount(0);
+  }
+});
+
+test('keyboard, menu, dialog, theme and sign-in redirect', async ({ browser }) => {
+  const page = await as(browser, 'admin');
+  await page.goto('/');
+  await menu(page);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Data retention' }).click();
+  await page.getByRole('button', { name: 'Add legal hold' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add legal hold' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const before = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.getByRole('button', { name: 'Light or dark mode' }).click();
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).not.toBe(before);
+  await page.goto('/reports');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel' }).click()]);
+  expect(file.suggestedFilename()).toBe('gpms-movements.xlsx');
+  // A crafted link must not send people to another site after sign-in.
+  const fresh = await (await browser.newContext({ baseURL: 'http://localhost:3100' })).newPage();
+  await fresh.goto('/login?next=' + encodeURIComponent('http://localhost:3100//example.invalid/'));
+  await fresh.getByLabel('Username').fill('hr');
+  await fresh.getByLabel('Password').fill('DevPassword#2026');
+  await fresh.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await fresh.waitForURL((u) => !u.pathname.startsWith('/login'));
+  expect(new URL(fresh.url()).host).toBe('localhost:3100');
+});
+
+test('visitor registered at the gate, approved by the host, checked in by lookup', async ({ browser }) => {
+  const visitor = 'Visitor ' + test.info().project.name;
+  const gate = await as(browser, 'security');
+  await gate.goto('/passes/new?type=VISITOR');
+  await gate.getByLabel('Visitor name').fill(visitor);
+  await gate.getByRole('combobox', { name: 'Person to meet' }).fill('E1005');
+  await gate.getByRole('listbox', { name: 'Person to meet' }).getByRole('option').first().click();
+  await gate.getByLabel('Reason').selectOption('Meeting');
+  await gate.getByLabel('Purpose').fill('Machine service quotation');
+  await gate.getByRole('button', { name: 'Submit request' }).click();
+  await expect(gate.getByRole('heading', { level: 1 })).toContainText('VIS-');
+  const passNo = (await gate.getByRole('heading', { level: 1 }).textContent())!;
+  await approve(await as(browser, 'employee'), passNo);
+  await gate.goto('/gate');
+  await gate.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  await gate.getByText('Visitor name', { exact: true }).click();
+  await gate.getByRole('textbox', { name: 'Visitor name' }).fill(visitor);
+  await gate.getByRole('button', { name: 'Find pass' }).click();
+  await gate.getByRole('listitem').filter({ hasText: passNo }).getByRole('button', { name: 'Verify' }).click();
+  await gate.getByLabel('Visitor badge number').fill('V-07');
+  await gate.getByLabel(/I checked this person/).check();
+  await gate.getByRole('button', { name: 'Record Entry' }).click();
+  await gate.goto('/monitor');
+  await gate.getByRole('button', { name: 'Visitors inside' }).click();
+  await expect(gate.getByRole('cell', { name: new RegExp(visitor) })).toContainText('V-07');
+});
+
+test('returnable goods request with items and a document', async ({ browser }) => {
+  const page = await as(browser, 'employee');
+  await page.goto('/passes/new');
+  await page.getByRole('main').getByRole('link', { name: /^Returnable Gate Pass/ }).click();
+  await page.getByLabel('Receiving person or company').fill('ABC Engineering');
+  await page.getByText('Leaving the factory').click();
+  await page.getByLabel('Reason').selectOption('External repair');
+  await page.getByLabel('Purpose').fill('Mould repair');
+  await page.getByLabel('Item code').fill('M-100');
+  await page.getByLabel('Description').fill('Injection mould');
+  await page.getByLabel('Quantity').fill('2');
+  await page.getByLabel('Unit').selectOption('pcs');
+  await page.getByLabel('Add files').setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 note') });
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByRole('link', { name: 'note.pdf' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Injection mould' })).toBeVisible();
+});
+
+const PAGES: Record<string, string[]> = {
+  admin: ['/', '/vehicles', '/users', '/workflows', '/settings', '/audit', '/gates', '/departments', '/incidents', '/reports', '/profile'],
+  hr: ['/', '/employees', '/passes', '/monitor', '/notifications'],
+  manager: ['/', '/reports', '/approvals', '/limits', '/profile'],
+  gm: ['/', '/approvals', '/passes'],
+  employee: ['/', '/passes/new', '/passes/new?type=SCRAP_SELLING', '/passes/new?type=VEHICLE', '/passes', '/guide', '/profile'],
+  security: ['/', '/gate', '/monitor', '/passes/new?type=TEMPORARY_GUARDROOM', '/passes/new?type=VISITOR'],
+};
+for (const [user, paths] of Object.entries(PAGES))
+  test(`${user} pages: no errors, WCAG A/AA, no sideways scrolling on a phone`, async ({ browser }) => {
+    const page = await as(browser, user);
+    const problems: string[] = [];
+    for (const path of paths)
+      for (const theme of ['light', 'dark']) {
+        await page.setViewportSize({ width: 1366, height: 820 });
+        await page.goto(path);
+        await page.evaluate((t) => localStorage.setItem('gpms-theme', t), theme);
+        await page.reload();
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await page.waitForLoadState('load');
+        if (path === '/settings') await page.getByRole('button', { name: theme === 'dark' ? 'Data retention' : 'Gate pass types' }).click();
+        await page.waitForTimeout(350);
+        const name = `${user}${path.replace(/\W+/g, '-')}`;
+        await page.screenshot({ path: `test-results/shots/${name}-${theme}.png` });
+        const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+        problems.push(...axe.violations.map((v) => `${path} ${theme} ${v.id}: ${v.nodes[0].html.slice(0, 160)} (${v.nodes[0].any[0]?.message ?? ''})`));
+        if (await page.getByText(/Try again|could not be displayed/).count()) problems.push(`${path} shows an error`);
+        problems.push(...(await layoutFaults(page)).map((s) => `${path}: ${s}`));
+        await page.setViewportSize({ width: 390, height: 800 });
+        await page.waitForTimeout(300);
+        if (theme === 'light') await page.screenshot({ path: `test-results/shots/${name}-phone.png` });
+        problems.push(...(await layoutFaults(page)).map((s) => `${path} phone: ${s}`));
+      }
+    await page.evaluate(() => localStorage.removeItem('gpms-theme'));
+    expect(problems).toEqual([]);
+  });
+
+test('the role window keeps every permission readable', async ({ browser }) => {
+  const page = await as(browser, 'admin');
+  await page.goto('/users');
+  await page.getByRole('tab', { name: 'Roles' }).click();
+  await page.getByRole('row').filter({ hasText: 'Employee' }).getByRole('button').first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.screenshot({ path: `test-results/shots/role-${width}.png` });
+    expect(await layoutFaults(page)).toEqual([]);
+  }
+});
+
+test('select a person and give a permission', async ({ browser }) => {
+  const page = await as(browser, 'admin'), box = page.getByRole('checkbox', { name: 'View reports', exact: true });
+  const find = async () => {
+    await page.goto('/users');
+    await page.getByRole('tab', { name: 'Give permissions' }).click();
+    await page.getByLabel('Find a person').fill('executive2');
+    await expect(page.locator('.list > li')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Select', exact: true }).click();
+  };
+  await find();
+  await expect(page.getByRole('checkbox', { name: /^Approve or reject assigned requests/ })).toBeDisabled();
+  const on = await box.isChecked();
+  await box.setChecked(!on);
+  expect(await layoutFaults(page)).toEqual([]);
+  await page.screenshot({ path: 'test-results/shots/access.png', fullPage: true });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/^Permissions of .* saved\.$/)).toBeVisible();
+  await find();
+  expect(await box.isChecked()).toBe(!on);
+});
+
+test('the approver sees earlier passes before deciding', async ({ browser }) => {
+  const first = await issuePass(browser, 'Courier'), page = await as(browser, 'employee'), boss = await as(browser, 'executive');
+  await page.goto('/passes/new?type=EMPLOYEE');
+  await page.getByText('Official', { exact: true }).click();
+  await page.getByLabel('Reason').selectOption('Temporary exit');
+  await page.getByLabel('Purpose').fill('Courier again');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('EMP-');
+  const passNo = (await page.getByRole('heading', { level: 1 }).textContent())!;
+  await boss.goto('/approvals');
+  await boss.getByRole('row', { name: new RegExp(passNo) }).getByRole('button', { name: 'Approve' }).click();
+  await expect(boss.getByRole('dialog')).toContainText(first.passNo);
+  expect(await layoutFaults(boss)).toEqual([]);
+  await boss.screenshot({ path: 'test-results/shots/earlier.png' });
+  await boss.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await boss.getByRole('link', { name: passNo }).click();
+  await expect(boss.getByRole('link', { name: first.passNo })).toBeVisible();
+  await boss.screenshot({ path: 'test-results/shots/earlier-page.png' });
+  await boss.goto('/passes');
+  await boss.getByRole('combobox', { name: 'Employee' }).fill('E1005');
+  await boss.getByRole('listbox', { name: 'Employee' }).getByRole('option').first().click();
+  await expect(boss).toHaveURL(/employeeId=/);
+  await expect(boss.getByRole('link', { name: passNo })).toBeVisible();
+  await boss.screenshot({ path: 'test-results/shots/earlier-list.png' });
+});
+
+test('HR limits the passes of one department', async ({ browser }) => {
+  const hr = await as(browser, 'hr'), page = await as(browser, 'employee2');
+  const set = async (n: string) => {
+    await hr.goto('/limits');
+    await hr.getByRole('row', { name: /Warehouse/ }).getByRole('button', { name: 'Change' }).click();
+    await hr.getByLabel('Each month').fill(n);
+    await hr.screenshot({ path: 'test-results/shots/limits.png' });
+    expect(await layoutFaults(hr)).toEqual([]);
+    await hr.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(hr.getByText('Limit saved.')).toBeVisible();
+  };
+  await set('0');
+  await page.goto('/passes/new?type=EMPLOYEE');
+  await expect(page.getByText(/^This month: \d+ of 0 gate passes used$/)).toBeVisible();
+  await page.getByText('Official', { exact: true }).click();
+  await page.getByLabel('Reason').selectOption('Temporary exit');
+  await page.getByLabel('Purpose').fill('Courier');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByText(/^This department allows 0 gate passes a month/)).toBeVisible();
+  await page.screenshot({ path: 'test-results/shots/limit-full.png' });
+  await set('');
+});
+
+test('opening notifications lowers the number, and they can be cleared', async ({ browser }) => {
+  const page = await as(browser, 'employee'), bell = page.getByRole('button', { name: /^Notifications/ });
+  await page.goto('/passes/new?type=EMPLOYEE');
+  await page.getByLabel('Purpose').fill('Courier');
+  await page.getByText('Official', { exact: true }).click();
+  await page.getByLabel('Reason').selectOption({ index: 2 });
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('EMP-');
+  const passNo = (await page.getByRole('heading', { level: 1 }).textContent())!;
+  await expect.poll(async () => (await page.request.get('/api/v1/notifications')).text(), { timeout: 20_000 }).toContain(passNo);
+  await page.reload();
+  await expect(bell).toHaveAccessibleName(/, \d+ unread/);
+  const count = async () => Number(/\d+/.exec((await bell.getAttribute('aria-label')) ?? '')?.[0] ?? 0), before = await count();
+  await bell.click();
+  await expect(page.locator('.pop .badge').first()).toBeVisible();
+  await expect.poll(count).toBe(Math.max(0, before - 8));
+  await page.screenshot({ path: 'test-results/shots/notifications.png' });
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(page.getByText('No notifications yet.')).toBeVisible();
+  await expect(page.getByText('Notifications cleared')).toBeVisible();
+  await page.screenshot({ path: 'test-results/shots/notifications-cleared.png' });
+  await page.reload();
+  await expect(bell).toHaveAccessibleName('Notifications');
+});
+
+/** Creates a request, gets it approved by everyone in the workflow, and returns its number. */
+async function approved(browser: Browser, page: Page, executive = true) {
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(/^[A-Z]{3}-\d{4}-\d{6}$/);
+  const passNo = (await page.getByRole('heading', { level: 1 }).textContent())!;
+  if (executive) await approve(await as(browser, 'executive'), passNo);
+  await approve(await as(browser, 'manager'), passNo);
+  if (/^(RET|NRT|SCP|SHP)/.test(passNo)) await approve(await as(browser, 'gm'), passNo);
+  return passNo;
+}
+async function lookup(gate: Page, by: string, value: string) {
+  await gate.goto('/gate');
+  await gate.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  await gate.getByText(by, { exact: true }).click();
+  await gate.getByRole('textbox', { name: by }).fill(value);
+  await gate.keyboard.press('Enter');
+}
+
+for (const owner of ['Company Vehicle', 'Hired Vehicle'])
+  test(`${owner}: found by its number plate, both readings, distance calculated`, async ({ browser }) => {
+    const page = await as(browser, 'employee'), gate = await as(browser, 'security'), plate = `WP ${owner[0]}${test.info().project.name.slice(0, 3).toUpperCase()}-${1000 + test.info().retry}`;
+    await page.goto('/passes/new?type=VEHICLE');
+    await page.getByText(owner, { exact: true }).click();
+    await page.getByLabel('Vehicle registration number').fill(plate);
+    await page.getByLabel('Vehicle type').selectOption('Van');
+    if (owner === 'Hired Vehicle') { await page.getByText('Leaves and comes back').click(); await page.getByLabel('Vehicle owner or hiring company').fill('Lanka Transport'); }
+    await page.getByLabel('Driver name').fill('K. Silva');
+    await page.getByLabel('Destination').fill('Colombo port');
+    await page.getByLabel('Reason').selectOption('Delivery');
+    await page.getByLabel('Journey Purpose').fill('Deliver documents');
+    const passNo = await approved(browser, page);
+    // The plate is typed in another way than it was registered.
+    await lookup(gate, 'Vehicle Registration Number', plate.toLowerCase().replace(' ', ''));
+    await gate.getByRole('listitem').filter({ hasText: passNo }).getByRole('button', { name: 'Verify' }).click();
+    await gate.getByLabel(/I checked the number plate/).check();
+    await gate.getByLabel('Start Meter Reading').fill('1200.5');
+    await gate.getByRole('button', { name: 'Confirm Journey Start' }).click();
+    await expect(gate.getByText(/Exit recorded/)).toBeVisible();
+    await lookup(gate, 'Gate Pass Reference Number', passNo);
+    await gate.getByRole('listitem').filter({ hasText: passNo }).getByRole('button', { name: 'Verify' }).click();
+    await gate.getByLabel(/I checked the number plate/).check();
+    await gate.getByLabel('End Meter Reading').fill('1100');
+    await gate.getByRole('button', { name: 'Confirm Journey Completion' }).click();
+    await expect(gate.getByText(/km travelled/)).toHaveCount(0);
+    await gate.getByLabel('End Meter Reading').fill('1250');
+    await expect(gate.locator('.road')).toContainText('49.5');
+    await gate.getByRole('button', { name: 'Confirm Journey Completion' }).click();
+    await expect(gate.getByText(/49.5 km travelled/)).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.road')).toContainText('49.5');
+  });
+
+test('an employee without a phone is found by employee number; approval is still required', async ({ browser }) => {
+  const employee = await as(browser, 'employee'), gate = await as(browser, 'security');
+  await employee.goto('/passes/new?type=EMPLOYEE');
+  await employee.getByText('Official', { exact: true }).click();
+  await employee.getByLabel('Reason').selectOption('Temporary exit');
+  await employee.getByLabel('Purpose').fill('Without phone');
+  await employee.getByRole('button', { name: 'Submit request' }).click();
+  await expect(employee.getByRole('heading', { level: 1 })).toContainText('EMP-');
+  const passNo = (await employee.getByRole('heading', { level: 1 }).textContent())!;
+  await lookup(gate, 'Employee Number', ' e1005 ');
+  const row = gate.getByRole('listitem').filter({ hasText: passNo });
+  await expect(row).toContainText('Pending Approval');
+  await expect(row).toContainText('Movement Not Authorized');
+  await expect(row.getByRole('button')).toHaveCount(0);
+  await approve(await as(browser, 'executive'), passNo);
+  await approve(await as(browser, 'manager'), passNo);
+  await lookup(gate, 'Employee Number', 'E1005');
+  await row.getByRole('button', { name: 'Verify' }).click();
+  await gate.getByRole('button', { name: 'Record Exit' }).click();
+  await expect(gate.getByText(/Exit recorded/)).toHaveCount(0);
+  await gate.getByLabel(/I checked this person/).check();
+  await gate.getByRole('button', { name: 'Record Exit' }).click();
+  await expect(gate.getByText(/Exit recorded/)).toBeVisible();
+  await lookup(gate, 'Gate Pass Reference Number', 'EMP-2020-999999');
+  await expect(gate.getByText('No Matching Gate Pass')).toBeVisible();
+});
+
+test('a guardroom record informs people and asks nobody to approve', async ({ browser }) => {
+  const gate = await as(browser, 'security'), manager = await as(browser, 'manager'), person = 'Courier ' + test.info().project.name;
+  await gate.goto('/passes/new?type=TEMPORARY_GUARDROOM');
+  await expect(gate.getByText('Notification Only').first()).toBeVisible();
+  await gate.getByLabel("Person's name").fill(person);
+  await gate.getByText('Coming in', { exact: true }).click();
+  await gate.getByRole('combobox', { name: 'Gate' }).selectOption('Main Gate');
+  await gate.getByLabel('Department').selectOption({ index: 1 });
+  await gate.getByRole('combobox', { name: 'Reason' }).selectOption({ index: 1 });
+  await gate.getByRole('button', { name: 'Save and inform' }).click();
+  await expect(gate.getByRole('heading', { level: 1 })).toContainText('TGP-');
+  await expect(gate.getByText('People informed')).toBeVisible();
+  await expect(gate.getByRole('heading', { name: 'Approvals' })).toHaveCount(0);
+  await expect(gate.getByAltText(/QR code/)).toHaveCount(0);
+  await manager.goto('/approvals');
+  await expect(manager.getByText(person)).toHaveCount(0);
+});
+
+test('profile: photo, name and account menu', async ({ browser }) => {
+  const page = await as(browser, 'executive2');
+  await page.goto('/');
+  await page.getByRole('button', { name: /^My account/ }).click();
+  await page.getByRole('link', { name: 'My Profile' }).click();
+  await page.getByLabel('Choose a photo').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG.sync.write(new PNG({ width: 40, height: 40 })) });
+  await page.getByRole('button', { name: 'Save photo' }).click();
+  await expect(page.getByText('Photo saved.')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText('Photo removed.')).toBeVisible();
+  await page.getByLabel('Phone').fill(`077 123 ${1000 + test.info().workerIndex}`);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Profile saved.')).toBeVisible();
+});
+
+for (const google of [false, true])
+  test(`a new person registers ${google ? 'with Google' : 'with a password'}, HR approves, and they sign in`, async ({ browser }, info) => {
+    // Every browser starts with an empty database, but a repeated run does not.
+    const no = `R${google ? 'G' : 'P'}${Date.now() % 1_000_000}`, hr = await as(browser, 'hr'), errors: string[] = [];
+    const added = await hr.evaluate(async (employeeNo) => {
+      const get = async (p: string) => (await (await fetch('/api/v1' + p)).json()).data, { csrfToken } = await get('/auth/me'), [d] = await get('/departments');
+      return (await fetch('/api/v1/employees', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken }, body: JSON.stringify({ employeeNo, fullName: 'Dev New Person', departmentId: d.id }) })).status;
+    }, no);
+    expect(added).toBe(200);
+    const page = await (await browser.newContext(info.project.use as object)).newPage();
+    page.on('console', (m) => { if (/Content Security|hydrat/i.test(m.text())) errors.push(m.text()); });
+    await page.route('https://accounts.google.com/**', async (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      await r.fulfill({ contentType: 'text/html', body: `<a href="${q.get('redirect_uri')}?state=${q.get('state')}&code=${encodeURIComponent(q.get('nonce') + '|' + no)}">Saman</a>` });
+    });
+    await page.goto('/login');
+    await page.screenshot({ path: 'test-results/shots/login.png' });
+    await page.getByRole('link', { name: 'Create an account' }).click();
+    if (google) {
+      await page.getByRole('button', { name: 'Use my Google account' }).click();
+      await page.getByRole('link', { name: 'Saman' }).click();
+      await expect(page.getByText(`${no}@example.test`)).toBeVisible();
+      await expect(page.getByLabel('Full name')).toHaveValue('Dev New Person');
+    } else {
+      await page.getByLabel('Full name').fill('Dev New Person');
+      await page.getByLabel('Password', { exact: true }).fill('Registered#2026');
+      await page.getByLabel('Repeat password').fill('Registered#2026');
+    }
+    await page.getByLabel('Employee Number').fill(no);
+    await page.getByLabel('Phone').fill('077 123 4567');
+    await page.screenshot({ path: `test-results/shots/register-${google}.png`, fullPage: true });
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+    expect(await layoutFaults(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Send request' }).click();
+    const reference = (await page.locator('.big-no').textContent())!;
+
+    await hr.goto('/registrations');
+    await hr.getByRole('row', { name: new RegExp(reference) }).getByRole('button', { name: 'Approve' }).click();
+    const box = hr.getByRole('dialog');
+    await expect(box.getByText(reference)).toBeVisible();
+    await hr.screenshot({ path: 'test-results/shots/registrations.png' });
+    expect(await layoutFaults(hr)).toEqual([]);
+    await box.getByRole('button', { name: 'Approve' }).click();
+    await expect(hr.getByText('Dev New Person can sign in now.').first()).toBeVisible();
+
+    await page.goto('/login');
+    if (google) {
+      await page.getByRole('button', { name: 'Sign in with Google' }).click();
+      await page.getByRole('link', { name: 'Saman' }).click();
+    } else {
+      await page.getByLabel('Username').fill(no);
+      await page.getByLabel('Password').fill('Registered#2026');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    }
+    await expect(page.getByRole('heading', { level: 1, name: /Hello/ })).toBeVisible();
+    await page.goto('/profile');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/shots/profile-google-${google}.png` });
+    expect(await layoutFaults(page)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+test('settings: search, cancel, save with a reason', async ({ browser }) => {
+  const page = await as(browser, 'admin');
+  await page.goto('/settings');
+  await page.getByLabel('Search settings').fill('inactivity');
+  const field = page.getByLabel('Sign out after inactivity (minutes)'), before = await field.inputValue();
+  await field.fill('45');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(field).toHaveValue(before);
+  await field.fill(before === '61' ? '62' : '61');
+  await page.getByLabel('Reason for the change').fill('Browser test');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Settings saved.')).toBeVisible();
+});

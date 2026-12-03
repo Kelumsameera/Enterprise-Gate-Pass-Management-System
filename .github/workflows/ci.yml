@@ -1,0 +1,43 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      # Only for the test of the PostgreSQL import.
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: gpms, POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U gpms" --health-interval 5s --health-retries 10
+    env:
+      TEST_POSTGRES_URL: postgres://gpms:ci@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - name: Install the MongoDB server program
+        run: |
+          id=$(docker create mongo:8.0-noble) && sudo docker cp "$id:/usr/bin/mongod" /usr/local/bin/mongod && docker rm "$id"
+          npm run db:dev
+      - run: npm run i18n:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e
+  # The containers cannot start without a TLS database, so only the files are checked here. See docs/onpremise-deployment.md.
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          export APP_URL=https://gpms.test SERVER_NAME=gpms.test APP_KEY=x MONGODB_URI=x PROXY_SECRET=x
+          docker compose build api web
+          docker compose config -q && docker compose -f docker-compose.coolify.yml config -q

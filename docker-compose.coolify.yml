@@ -1,0 +1,32 @@
+# For Coolify, or any host with its own HTTPS proxy. Give the public address to the web service, port 3000.
+# The web service passes /api on to the API, so the API needs no address of its own.
+services:
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    environment:
+      APP_URL: ${APP_URL:?}
+      APP_KEY: ${APP_KEY:?}
+      MONGODB_URI: ${MONGODB_URI:?}
+      DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-local}
+      PROXY_SECRET: ${PROXY_SECRET:?}
+      TRUST_PROXY: "2"
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  web:
+    build: { context: ., dockerfile: frontend/Dockerfile, args: { API_ORIGIN: "http://api:4000" } }
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: { PROXY_SECRET: "${PROXY_SECRET:?}" }
+    expose: ["3000"]
+    depends_on: { api: { condition: service_healthy } }

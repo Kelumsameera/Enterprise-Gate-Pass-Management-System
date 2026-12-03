@@ -1,0 +1,1 @@
+{ "extends": "../../backend/tsconfig.json", "compilerOptions": { "lib": ["esnext", "dom"], "noUnusedLocals": true }, "include": ["."] }

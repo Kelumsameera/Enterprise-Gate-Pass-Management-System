@@ -1,0 +1,50 @@
+{
+  "name": "gate-pass-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "db:dev": "node scripts/dev-db.mjs",
+    "db:check": "npm run db:check -w backend",
+    "db:init": "npm run db:init -w backend",
+    "db:migrate": "npm run db:migrate -w backend --",
+    "db:migrate:dry-run": "npm run db:migrate:dry-run -w backend --",
+    "db:role": "npm run db:role -w backend",
+    "db:backup": "npm run db:backup -w backend",
+    "db:restore": "npm run db:restore -w backend --",
+    "migrate": "npm run migrate -w backend",
+    "seed:dev": "npm run seed:dev -w backend",
+    "users:check": "npm run users:check -w backend",
+    "admin:create": "npm run admin:create -w backend",
+    "dev:api": "npm run dev -w backend",
+    "dev:web": "npm run dev -w frontend",
+    "typecheck": "npm run typecheck --workspaces && tsc -p frontend/tests",
+    "i18n:check": "node scripts/i18n-check.ts",
+    "docs": "node --env-file=.env scripts/docs.ts",
+    "lint": "eslint .",
+    "test": "npm test -w backend",
+    "test:e2e": "playwright test",
+    "pictures": "playwright test pictures --project=chrome",
+    "build": "npm run build -w frontend"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "pngjs": "^7.0.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

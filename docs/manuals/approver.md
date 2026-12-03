@@ -1,0 +1,40 @@
+# Manager and executive guide
+
+[සිංහල](approver.si.md)
+
+New here? Start with [how to use the system](../user-guide.md).
+
+## Decide on requests
+
+1. Open **Approvals**. The menu shows how many are waiting.
+2. Select the pass number to see the details and documents.
+3. Look at **Earlier passes of this person**: how many, when they left and came back, and whether they were late. The same list appears when you choose Approve or Reject.
+4. Choose **Approve**, or **Reject** with a reason. The requester sees it.
+
+Usually the executive decides first, then the manager. Goods leaving the factory also need the General Manager, who decides last. You cannot approve your own request, or one made for you.
+
+**Guardroom records** are different. They tell you what happened and need no approval. Choose **I have read this** if asked.
+
+## When you are away
+
+Open **Approvals** and choose **Let someone approve for me**. Under **Delegate my approvals**, choose a person and the dates. Their decisions are recorded in both names. The General Manager does the same to name another manager. That person cannot also decide an earlier step of the same request, so choose someone outside the department if you can.
+
+## Keep an eye on things
+
+- **One employee:** open **Gate passes** and choose the person under **Employee**.
+- **Dashboard:** who and what is outside, overdue returns, and vehicle distances for your departments.
+- **Reports** (managers): choose a report and period, then **Excel**, **PDF**, **CSV** or **Print**. Mileage is under "Vehicles and distance".
+
+## Managers can also
+
+Open the pass to:
+
+| Need | Choose |
+|---|---|
+| Stop a pass at once | **Revoke** |
+| Change the return date of items | **Give more time** |
+| Accept that missing items will not come back | **Close without return**. This opens a security incident |
+| Finish the journey of a vehicle that will not return | **Complete journey**, with the verified final reading |
+| Correct a wrong odometer reading | **Correct a meter reading** |
+
+Each needs a reason. The original record is kept.

@@ -1,0 +1,51 @@
+# Employee guide
+
+[සිංහල](employee.si.md)
+
+New here? Start with [how to use the system](../user-guide.md).
+
+## Ask for a gate pass
+
+1. Sign in and choose **New gate pass**.
+2. Choose what it is for. The page then asks only what that type needs.
+3. Choose **Submit request**, or **Save draft** to finish later.
+
+| Type | Use it when |
+|---|---|
+| Employee | You leave during working hours |
+| Vehicle | A company or hired vehicle makes a journey |
+| Returnable | Items go out and must come back |
+| Non-Returnable | Items go out for good |
+| Scrap Selling | A buyer collects scrap |
+| Shipment | Finished goods go to a customer or abroad |
+| Visitor | Someone comes to meet you |
+
+You are told about each decision. The pass page shows who decides next.
+
+## Use the pass
+
+1. Open the pass when it says **Ready to use**.
+2. Show the QR code on your phone, or print it with **Download PDF**.
+3. Wait until the officer confirms. Do the same when you return.
+
+No phone with you? Tell the officer your employee number and show your company ID. You still need an approved pass.
+
+If someone else may have your code, choose **Replace code**.
+
+**Drivers:** the officer writes down the odometer when you leave and when you return.
+
+**Returnable items** can come back in parts. The pass stays open until everything is back.
+
+## Your profile
+
+Choose your name at the top right, then **My Profile**. You can change your displayed name, phone, photo, email and password, and turn on multi-factor sign-in. Ask HR to correct your employee number, department or job title.
+
+## Questions
+
+| Question | Answer |
+|---|---|
+| Can I change a submitted request? | No. Cancel it and make a new one |
+| Why was I refused at the gate? | Usually too early, too late, or the wrong gate. The officer sees the reason |
+| I will be late returning | Tell your manager |
+| I was told about a "guardroom record" | It is for your information. Choose **I have read this** |
+| I forgot my password | Choose **Forgot password?** on the sign-in page, or ask HR |

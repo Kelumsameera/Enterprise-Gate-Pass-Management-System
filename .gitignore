@@ -1,0 +1,50 @@
+# Dependencies and builds
+node_modules/
+.next/
+.next-e2e/
+dist/
+coverage/
+*.tsbuildinfo
+frontend/next-env.d.ts
+
+# Secrets. Only the empty templates are shared.
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.pem
+*.pfx
+*.p12
+infrastructure/nginx/certs/*
+!infrastructure/nginx/certs/.gitkeep
+
+# Company data
+storage/
+uploads/
+backups/
+*.dump
+*.bak
+
+# Test results, logs and temporary files
+test-results/
+playwright-report/
+*.log
+tmp/
+.cache/
+.vercel/
+
+# Old source copies and one-time instructions
+archives/
+archive/
+*.zip
+/GPMS_Final_Master_Upgrade_Prompt.md
+/newprompt.md
+
+# Personal settings
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+desktop.ini

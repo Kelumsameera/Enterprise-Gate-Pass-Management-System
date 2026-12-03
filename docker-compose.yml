@@ -1,0 +1,87 @@
+# Factory server. The database is MongoDB Atlas, so nothing here stores company records. Only the proxy publishes ports.
+name: gpms
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+x-app: &app
+  APP_URL: ${APP_URL:?set in .env}
+  APP_KEY: ${APP_KEY:?set in .env}
+
+services:
+  api:
+    <<: *hardening
+    image: gpms-api
+    build: { context: ., dockerfile: backend/Dockerfile }
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    environment:
+      <<: *app
+      MONGODB_URI: ${MONGODB_URI:?set in .env}
+      DEPLOYMENT_MODE: ${DEPLOYMENT_MODE:-local}
+      TRUST_PROXY: "1"
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    networks: [web]
+    stop_grace_period: 20s
+
+  web:
+    <<: *hardening
+    image: gpms-web
+    build: { context: ., dockerfile: frontend/Dockerfile }
+    init: true
+    cap_drop: [ALL]
+    networks: [web]
+
+  proxy:
+    <<: *hardening
+    image: nginx:stable-alpine
+    environment: { SERVER_NAME: "${SERVER_NAME:?set in .env}" }
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infrastructure/nginx/gpms.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infrastructure/nginx/certs:/etc/nginx/certs:ro
+    networks: [web]
+    depends_on: { api: { condition: service_healthy }, web: { condition: service_healthy } }
+
+  # Daily encrypted copy of the database and uploaded files. Signs in with an account that can only read.
+  #   docker compose --profile backup up -d
+  backup:
+    <<: *hardening
+    image: gpms-api
+    profiles: [backup]
+    init: true
+    cap_drop: [ALL]
+    entrypoint: ["/bin/sh", "-c", "while :; do node backend/src/database/backup.ts backup || echo 'BACKUP FAILED' >&2; sleep 86400; done"]
+    healthcheck: { disable: true }
+    environment:
+      <<: *app
+      MONGODB_URI: ${MONGODB_BACKUP_URI:-}
+      BACKUP_KEY: ${BACKUP_KEY:-}
+      BACKUP_DIR: /backups
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-}
+    volumes: ["./backups:/backups"]
+    networks: [web]
+
+  # Administration, started by hand with the database owner's connection string, which is not kept on the server:
+  #   MONGODB_OWNER_URI='...' docker compose run --rm tools backend/src/database/migrate.ts
+  tools:
+    image: gpms-api
+    profiles: [tools]
+    entrypoint: ["node"]
+    environment:
+      <<: *app
+      MONGODB_URI: ${MONGODB_OWNER_URI:-}
+      BACKUP_KEY: ${BACKUP_KEY:-}
+      BACKUP_DIR: /backups
+      ARCHIVE_DIR: /archives
+    volumes: ["./backups:/backups", "./archives:/archives"]
+    networks: [web]
+
+networks:
+  web:

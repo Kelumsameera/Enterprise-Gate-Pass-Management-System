@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/.next-e2e
+.env*
+.git
+storage
+backups
+archives
+docs/screenshots
+infrastructure
+test-results
+playwright-report
+**/tests
+backend/legacy-postgres
