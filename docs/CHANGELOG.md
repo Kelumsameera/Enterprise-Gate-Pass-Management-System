@@ -18,7 +18,8 @@
 - Select a person and give them roles and extra permissions.
 - People can ask for an account. HR or an administrator approves it.
 - [Sign in with Google](google-sign-in.md), off until it is set up.
-- A user guide with pictures, in English and Sinhala.
+- A user guide with pictures, in English and Sinhala. Also in the app's menu.
+- New sign-in page.
 - Encrypted backups, and data retention that is off until approved.
 
 **Changed**
@@ -32,6 +33,7 @@
 - A guardroom record could be given an approval workflow.
 - An officer could complete a vehicle journey from the public server.
 - The audit log kept visitors' ID numbers in plain text.
+- Some notifications showed internal names such as "scrap_selling".
 
 New database collection: `account_requests`. Update the application's database rights.
 

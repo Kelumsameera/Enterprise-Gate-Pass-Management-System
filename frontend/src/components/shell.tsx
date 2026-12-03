@@ -13,7 +13,7 @@ import { Avatar, Button, IconButton } from './ui';
 
 type Item = [href: string, label: string, icon: IconName, perms?: string[]];
 const NAV: [string, Item[]][] = [
-  ['', [['/', mark('Dashboard'), 'home'], ['/passes', mark('Gate passes'), 'pass'], ['/approvals', mark('Approvals'), 'check'], ['/guide', mark('User guide'), 'book']]],
+  ['', [['/', mark('Dashboard'), 'home'], ['/passes', mark('Gate passes'), 'pass'], ['/approvals', mark('Approvals'), 'check'], ['/guide', mark('Documentation'), 'book']]],
   [mark('Gate operations'), [['/gate', mark('Scan and verify'), 'scan', ['gate.record']], ['/monitor', mark('Live monitor'), 'eye', ['gate.record', 'gate.monitor']], ['/incidents', mark('Incidents'), 'alert', ['incident.report', 'incident.manage']]]],
   [mark('Organisation'), [['/employees', mark('Employees'), 'users', ['employee.view', 'employee.manage']], ['/registrations', mark('New accounts'), 'join', ['registration.approve']], ['/departments', mark('Departments'), 'building', ['department.manage']], ['/gates', mark('Gates'), 'gate', ['gate.manage']], ['/limits', mark('Gate pass limits'), 'clock', ['limit.manage']], ['/vehicles', mark('Vehicles'), 'truck', ['vehicle.manage', 'vehicle.correct']], ['/reports', mark('Reports'), 'chart', ['report.view']]]],
   [mark('Administration'), [['/users', mark('Users and roles'), 'key', ['user.manage', 'role.manage']], ['/workflows', mark('Workflows'), 'flow', ['workflow.manage']], ['/audit', mark('Audit log'), 'log', ['audit.view']], ['/settings', mark('Settings'), 'gear', ['settings.manage', 'system.health']]]],

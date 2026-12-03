@@ -217,7 +217,7 @@ More in [troubleshooting](docs/troubleshooting.md).
 
 | For | Read |
 |---|---|
-| Everyone | User guide in [English](docs/user-guide.md) and [Sinhala](docs/user-guide.si.md). Also inside the app, under **User guide** |
+| Everyone | User guide in [English](docs/user-guide.md) and [Sinhala](docs/user-guide.si.md). Also inside the app, under **Documentation** |
 | Each role | [Employee](docs/manuals/employee.md), [manager and executive](docs/manuals/approver.md), [security officer](docs/manuals/security-officer.md), [administrator and HR](docs/manuals/administrator.md). Each has a Sinhala version |
 | Management | [Requirements](docs/SRS.md), [decisions needed](docs/business-policy-decisions.md), [production readiness](docs/production-readiness.md), [implementation report](docs/implementation-report.md) |
 | IT operations | [Factory server](docs/onpremise-deployment.md), [Vercel](docs/vercel-deployment.md), [Google sign-in](docs/google-sign-in.md), [backup](docs/backup-restore.md), [data retention](docs/data-retention.md) |

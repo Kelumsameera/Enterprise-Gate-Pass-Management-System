@@ -52,7 +52,7 @@ export function Guide() {
   const { lang } = useLanguage(), [name, setName] = useState<Name>('user-guide');
   const open = (n: Name) => { setName(n); window.scrollTo(0, 0); };
   const { heads, body } = draw(TEXT[name][lang === 'si' ? 1 : 0], open);
-  return <><PageHead title={t('User guide')} />
-    <Tabs label={t('User guide')} value={name} onChange={open} items={[['user-guide', t('Start here')], ['employee', t('Employees')], ['approver', t('Managers and executives')], ['security-officer', t('Security officers')], ['administrator', t('Administrators and HR')]]} />
+  return <><PageHead title={t('Documentation')} />
+    <Tabs label={t('Documentation')} value={name} onChange={open} items={[['user-guide', t('Start here')], ['employee', t('Employees')], ['approver', t('Managers and executives')], ['security-officer', t('Security officers')], ['administrator', t('Administrators and HR')]]} />
     <div className="guide"><nav className="panel" aria-label={t('On this page')}><h2>{t('On this page')}</h2>{heads.map((h, i) => <a key={h} href={`#part-${i + 1}`}>{h}</a>)}</nav><article key={name + lang}>{body}</article></div></>;
 }

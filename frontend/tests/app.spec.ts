@@ -188,7 +188,7 @@ test('keyboard, menu, dialog, theme and sign-in redirect', async ({ browser }) =
 });
 
 test('visitor registered at the gate, approved by the host, checked in by lookup', async ({ browser }) => {
-  const visitor = 'Visitor ' + test.info().project.name;
+  const visitor = `Visitor ${test.info().project.name} ${test.info().repeatEachIndex}`;
   const gate = await as(browser, 'security');
   await gate.goto('/passes/new?type=VISITOR');
   await gate.getByLabel('Visitor name').fill(visitor);
@@ -209,6 +209,7 @@ test('visitor registered at the gate, approved by the host, checked in by lookup
   await gate.getByLabel('Visitor badge number').fill('V-07');
   await gate.getByLabel(/I checked this person/).check();
   await gate.getByRole('button', { name: 'Record Entry' }).click();
+  await expect(gate.getByText(/Entry recorded/).first()).toBeVisible(); // leaving earlier would cancel the request
   await gate.goto('/monitor');
   await gate.getByRole('button', { name: 'Visitors inside' }).click();
   await expect(gate.getByRole('cell', { name: new RegExp(visitor) })).toContainText('V-07');
