@@ -5,6 +5,9 @@ export function proxy(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith('/api/')) {
     const headers = new Headers(req.headers);
     headers.set('x-proxy-secret', process.env.PROXY_SECRET ?? '');
+    // Vercel replaces x-real-ip itself. Anywhere else a visitor could invent it.
+    headers.delete('x-client-ip');
+    if (process.env.VERCEL) headers.set('x-client-ip', req.headers.get('x-real-ip') ?? '');
     return NextResponse.next({ request: { headers } });
   }
   const nonce = btoa(crypto.randomUUID());

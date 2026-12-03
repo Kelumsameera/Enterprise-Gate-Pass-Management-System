@@ -208,7 +208,7 @@ More in [troubleshooting](docs/troubleshooting.md).
 
 ## Known limits
 
-- Vercel has only a preview of the web pages, without sign-in.
+- The online copy on Vercel and Render is for trying out. It has no accounts yet.
 - Docker, HTTPS on a company server, real email, real Google sign-in and gate devices have not been tested.
 - The company has not yet answered [the open questions](docs/business-policy-decisions.md).
 - The Sinhala text has not been checked by a native reviewer.

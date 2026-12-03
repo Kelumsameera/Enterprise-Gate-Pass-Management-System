@@ -43,6 +43,22 @@ test('five wrong passwords lock the account, even against the right password', a
   assert.equal((await c.login('employee2')).status, 200);
 });
 
+test('the visitor address is believed only from the web app that knows the secret', async () => {
+  const { config } = await import('../src/config/config.ts');
+  const attempt = async (headers: Record<string, string>) => {
+    const r = await new Client().raw('POST', '/auth/login', { username: 'nobody', password: 'wrong-password' }, headers);
+    return { status: r.status, ip: (await data.audit_logs.findOne({ action: 'auth.login_failed' }, { sort: { _id: -1 } }))?.ip };
+  };
+  const secret = 'a-secret-for-this-test-'.repeat(2), claimed = { 'x-client-ip': '203.0.113.7' };
+  assert.notEqual((await attempt(claimed)).ip, '203.0.113.7');
+  config.PROXY_SECRET = secret;
+  try {
+    assert.equal((await attempt({ ...claimed, 'x-proxy-secret': 'wrong' })).status, 403);
+    assert.equal((await attempt({ ...claimed, 'x-proxy-secret': secret })).ip, '203.0.113.7');
+    assert.notEqual((await attempt({ 'x-client-ip': 'not an address', 'x-proxy-secret': secret })).ip, 'not an address');
+  } finally { config.PROXY_SECRET = ''; }
+});
+
 test('CSRF token and Origin are enforced', async () => {
   const u = await as('employee');
   const body = { ids: [1] };

@@ -2,7 +2,7 @@
 
 **Date:** 3 December 2026. **Project:** Gate Pass Management System, continued in its existing project folder. Nothing was rebuilt.
 
-**Result:** the application works in tests on a development computer. Only a [preview of the web pages](vercel-deployment.md) is on Vercel, without an API server. The system is **not in use anywhere** and is [not ready for production](production-readiness.md).
+**Result:** the application works in tests on a development computer. It also runs on [Vercel](vercel-deployment.md) and [Render](render-deployment.md) for trying out, with an empty database. It is **not in use** and is [not ready for production](production-readiness.md).
 
 ## Requirements
 
@@ -27,7 +27,7 @@
 | Copy from PostgreSQL to MongoDB | Implemented and verified | Copy compared record by record, with test data only |
 | Email | Implemented but not verified | Tested with a local mail server only |
 | Factory and public server sharing one database | Implemented but not verified | Several API processes tested on one computer, not on real servers |
-| Web app on Vercel | Partially implemented | A preview was built. Signing in needs a public API server, which does not exist yet |
+| Web app on Vercel, API on Render | Partially implemented | Both run and reach the database. Signing in there has not been tested, and the plans are free ones |
 | Docker, nginx, HTTPS on a company server, Coolify | Blocked by environment | Files written, never run |
 | Cameras, scanners and other gate devices | Blocked by environment | A simulated camera and typed codes were used |
 | User acceptance | Awaiting organizational approval | [Checklist](uat-checklist.md) ready |
@@ -36,12 +36,12 @@
 
 ## Test results
 
-All of these ran in a fresh clone from GitHub (commit `fc4ad82`), after `npm ci`. Only documents and the Vercel install setting changed after that.
+All of these ran in a fresh clone from GitHub (commit `fc4ad82`), after `npm ci`. After that, documents and hosting settings changed, and the API now takes the visitor's address from the Vercel web app.
 
 | Check | Result |
 |---|---|
 | `npm run typecheck`, `npm run lint`, `npm run i18n:check`, `npm run build` | Pass |
-| `npm test`, on a real MongoDB with restricted rights | 92 of 92 pass |
+| `npm test`, on a real MongoDB with restricted rights | 93 of 93 pass, including one added after the clone test |
 | Browser tests: Chrome | 40 of 40 pass |
 | Edge | 39 pass, 1 does not apply |
 | Firefox | 39 pass, 1 does not apply |

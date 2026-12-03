@@ -1,6 +1,6 @@
 # Web app on Vercel
 
-> A preview of the web app was built on Vercel on 3 December 2026. There is no public API server yet, so signing in there does not work and the pages show "The server is not available right now".
+> The web app runs on Vercel since 3 December 2026, for trying out, with the [API on Render](render-deployment.md).
 
 Only the web app runs on Vercel. The API needs a process that keeps running, for live updates, reminders and email, so it goes on a normal server. [Why and how they fit together](hybrid-deployment.md)
 

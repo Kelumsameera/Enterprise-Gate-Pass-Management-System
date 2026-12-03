@@ -1,4 +1,5 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { config } from './config/config.ts';
 import { router } from './middleware/route.ts';
@@ -48,7 +49,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   requestLanguage.run({ lang: parseLanguage(req.get('accept-language')) }, next);
 });
 app.use((req, _res, next) => {
-  const ok = !config.PROXY_SECRET || req.path.startsWith('/api/v1/health/') || timingSafeEqual(Buffer.from(sha256(req.get('x-proxy-secret') ?? '')), Buffer.from(sha256(config.PROXY_SECRET)));
+  const fromWeb = !!config.PROXY_SECRET && timingSafeEqual(Buffer.from(sha256(req.get('x-proxy-secret') ?? '')), Buffer.from(sha256(config.PROXY_SECRET)));
+  // Only the web app knows the secret, so its word on the visitor's address is trusted. Hosts differ in how many proxies they add.
+  const ip = req.get('x-client-ip');
+  if (fromWeb && ip && isIP(ip)) Object.defineProperty(req, 'ip', { value: ip });
+  const ok = !config.PROXY_SECRET || fromWeb || req.path.startsWith('/api/v1/health/');
   next(ok ? undefined : new AppError(403, 'BAD_ORIGIN', 'Request origin is not allowed.'));
 });
 app.use('/api/v1', router);

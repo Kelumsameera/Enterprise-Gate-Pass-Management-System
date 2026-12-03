@@ -1,6 +1,8 @@
 # API server on Render
 
-> The build and start commands were tested on a development computer. Nothing has run on Render yet.
+> Running since 3 December 2026 on Render's free plan, for trying out. The Vercel web app reaches it, and the production database is prepared but empty. Signing in there has not been tested.
+>
+> That service was made by hand with `backend/Dockerfile` (root folder empty, Docker context `.`). `render.yaml` makes the same server with a paid plan and has not been used.
 
 The web pages run on [Vercel](vercel-deployment.md) and the API runs on Render. `render.yaml` holds the settings.
 
@@ -16,7 +18,7 @@ The web pages run on [Vercel](vercel-deployment.md) and the API runs on Render. 
 
 3. In the Render service, open **Connect > Outbound** and add those addresses to **Network Access** in Atlas. Other Render customers share them, so the database password must be long and random. Never allow `0.0.0.0/0`.
 4. Copy `APP_KEY` from **Environment** to the company's password vault. Without it, encrypted records cannot be read.
-5. In **Shell**, prepare the production database and make the first administrator:
+5. In **Shell**, which needs a paid plan, prepare the production database and make the first administrator:
    ```bash
    npm run migrate
    npm run admin:create -- <username> "<full name>"
@@ -28,7 +30,7 @@ The web pages run on [Vercel](vercel-deployment.md) and the API runs on Render. 
 ## Decide before use
 
 - **Gate movements are refused on this server.** They belong to the factory server. If Render will be the only server, the company must decide whether officers may record movements over the internet. `ALLOW_GATE_MOVEMENTS=true` allows it.
-- **Visitor addresses:** check in the audit log that different people show different IP addresses. If not, correct `TRUST_PROXY`.
+- **Visitor addresses** come from the Vercel web app, together with `PROXY_SECRET`. Render changes how many proxies it adds, so `TRUST_PROXY` cannot find them.
 
 New versions are not installed automatically. Use **Manual Deploy**.
 
