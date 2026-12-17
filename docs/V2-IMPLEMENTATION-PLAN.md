@@ -56,7 +56,7 @@ and audit-integrity status.
 
 ## Phase 8 — Testing 🟡
 Backend V2 tests in `backend/tests/v2.test.ts`. Full suite, typecheck, lint, i18n and build run on this branch (results
-in the final report). Playwright E2E and browser review per role ⬜ in this pass.
+in the final report). Playwright E2E run for Chrome and Android phone (72 passed); other browsers and a page-by-page browser review per role ⬜.
 
 ## Phase 9 — Documentation 🟡
 This plan, the audit, `docs/V2-FINAL-REPORT.md`, CHANGELOG, API notes for changed endpoints.
