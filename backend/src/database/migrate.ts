@@ -37,7 +37,7 @@ const INDEXES: Partial<Record<Name, IndexDescription[]>> = {
   vehicles: [u({ key: 1 })],
   workflows: [u({ passType: 1, departmentId: 1 }, { isActive: true })],
   pass_reasons: [u({ passType: 1, name: 1 })],
-  gate_passes: [u({ passNo: 1 }), u({ 'qr.hash': 1 }, { 'qr.hash': { $exists: true } }),
+  gate_passes: [u({ passNo: 1 }), u({ 'qr.hash': 1 }, { 'qr.hash': { $exists: true } }), u({ requesterId: 1, clientKey: 1 }, { clientKey: { $type: 'string' } }),
     ...i({ status: 1, type: 1 }, { requesterId: 1, _id: -1 }, { departmentId: 1, _id: -1 }, { createdAt: -1 }, { submittedAt: -1 }, { returnDueAt: 1, status: 1 }, { 'employee.employeeId': 1 },
       { 'visitor.hostEmployeeId': 1 }, { responsibleEmployeeId: 1 }, { vehicleKey: 1, status: 1 }, { linkedPassId: 1 }, { recipients: 1 }, { type: 1, 'meter.startAt': -1 }, { 'approvals.id': 1 }, { 'approvals.assignees': 1, status: 1 }, { 'approvals.decidedBy': 1 })],
   gate_movements: [u({ passId: 1, sequenceNo: 1 }), ...i({ occurredAt: -1 }, { gateId: 1, occurredAt: -1 }, { departmentId: 1, occurredAt: -1 }, { officerId: 1, occurredAt: -1 })],

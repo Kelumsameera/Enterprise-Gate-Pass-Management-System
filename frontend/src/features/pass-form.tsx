@@ -1,14 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { PASS_TYPES, vehicleKey, type PassType } from '@shared/domain';
 import { applies, FIELDS, ITEM_FIELDS, scrapLine, type Field } from '@shared/fields';
 import { Icon, TYPE_ICON } from '@/components/icons';
 import { Alert, Badge, Button, DateInput, EmployeePicker, Empty, Input, Loaded, MultiCheck, PageHead, Panel, Segments, Select, Textarea } from '@/components/ui';
 import { useData, useForm } from '@/hooks/data';
 import { useSession } from '@/providers/session';
-import { api, request } from '@/services/api';
+import { api, ApiError, request } from '@/services/api';
 import { local, mark, say, t } from '@/i18n';
 import { Allowance } from './limits';
 import { fromInput, num, toInput, typeName } from '@/utils/format';
@@ -74,6 +74,7 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
   const router = useRouter(), { user, can, settings, toast } = useSession();
   const reasons = useData<any[]>('/reasons'), gates = useData<any[]>('/gates');
   const savedId = useRef<number | null>(pass?.id ?? null); // a retry updates the draft instead of creating another
+  const [clientKey] = useState(() => crypto.randomUUID()); // the same request sent twice creates one draft
   const [files, setFiles] = useState<File[]>([]);
   const [existing, setExisting] = useState<any[]>(pass?.attachments ?? []);
   const fields = FIELDS[type], itemFields = ITEM_FIELDS[type];
@@ -83,6 +84,14 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
     items: pass?.items?.length ? pass.items.map((i: any) => ({ ...blankItem(type), ...Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x ?? ''])) })) : [blankItem(type)],
   });
   const v = f.values, reason = reasons.data?.find((r) => r.id === Number(v.reasonId));
+  // Leaving the page with unsaved answers asks first. Saving clears the warning.
+  const dirty = useRef(false), shown0 = useRef(true);
+  useEffect(() => { if (shown0.current) shown0.current = false; else dirty.current = true; }, [f.values]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty.current) e.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
   const company = v.ownership === 'COMPANY_VEHICLE', answers = company ? { ...v, trip: 'RETURNS' } : v;
   const returns = ['VISITOR', 'VEHICLE', 'RETURNABLE'].includes(type) || (type === 'EMPLOYEE' && (reason?.returnRequired ?? true));
   const [start, end] = times(type, answers);
@@ -99,14 +108,16 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
       linkedPassNo: v.linkedPassNo || null, ...(type === 'EMPLOYEE' && { employeeId: v.employeeId }), ...(type === 'VISITOR' && { visitorName: v.visitorName ?? '', company: v.company ?? '', contact: v.contact, hostEmployeeId: v.hostEmployeeId, vehicleNo: v.vehicleNo }),
       ...(itemFields && { items: v.items.map((i: any) => { const x = numbers(i); return Object.fromEntries(itemFields.map((y) => [y.key, x[y.key] === '' ? null : x[y.key]])); }) }) };
     if (savedId.current) await api.put(`/passes/${savedId.current}`, body);
-    else savedId.current = (await api.post('/passes', body)).id;
+    else savedId.current = (await api.post('/passes', { ...body, clientKey })).id;
     const id = savedId.current;
     for (const file of files) {
       const a = await request('POST', `/passes/${id}/attachments?filename=${encodeURIComponent(file.name)}`, file);
       setExisting((x) => [...x, { id: a.data.id, filename: file.name }]);
       setFiles((x) => x.filter((y) => y !== file));
     }
-    if (submit) await api.post(`/passes/${id}/submit`);
+    // A submit whose answer was lost and is sent again gets 409; if the pass has left the draft state, it went in.
+    if (submit) await api.post(`/passes/${id}/submit`).catch(async (e) => { if (!(e instanceof ApiError && e.status === 409 && (await api.get(`/passes/${id}`)).status !== 'DRAFT')) throw e; });
+    dirty.current = false;
     toast(submit ? say('Request submitted for approval.') : say('Draft saved.'));
     router.push(`/passes/${id}`);
   });

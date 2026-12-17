@@ -97,6 +97,7 @@ export async function passDetail(u: User, id: number, atGate = false): Promise<a
     history: p.history.map((h: any) => ({ to: h.to, at: h.at, actor: name(h.actorId), note: h.note })),
     actions: {
       edit: own && p.status === 'DRAFT',
+      duplicate: own && APPROVAL_TYPES.includes(p.type) && can(u, 'pass.create.' + p.type.toLowerCase()),
       cancel: own && ['DRAFT', ...PENDING_STATUSES, 'ISSUED', 'RECORDED'].includes(p.status),
       revoke: canRevoke(u, p) && ['ISSUED', 'ACTIVE'].includes(p.status) && workflowMode(p.type) === 'APPROVAL_REQUIRED',
       showQr: !!holder && ['ISSUED', 'ACTIVE'].includes(p.status) && workflowMode(p.type) === 'APPROVAL_REQUIRED',
@@ -135,7 +136,8 @@ const decimal = (max = 9_999_999) => z.number().min(0, 'Cannot be negative').max
 /** Shape of the answers. Whether an answer is required depends on other answers and on settings, so missing() checks that. */
 const shape = (fields: Field[]) => Object.fromEntries(fields.map((f) => [f.key, f.kind === 'number' ? (f.key === 'rate' ? z.number().min(0, 'Cannot be negative').max(99_999_999).multipleOf(0.01) : decimal()).nullish()
   : f.kind === 'employee' ? ref.nullish() : f.kind === 'select' ? z.enum(f.options!.map(([v]) => v) as [string]).nullish().or(z.literal('').transform(() => null)) : optional(f.kind === 'area' ? 500 : 200)]));
-const common = { reasonId: ref, purpose: text(500), gateId: ref.nullish(), startsAt: z.coerce.date(), returnDueAt: z.coerce.date().nullish(), linkedPassNo: optional(30) };
+/** clientKey: chosen once by the form, so a request sent twice (double tap, lost answer) creates one draft. */
+const common = { reasonId: ref, purpose: text(500), gateId: ref.nullish(), startsAt: z.coerce.date(), returnDueAt: z.coerce.date().nullish(), linkedPassNo: optional(30), clientKey: z.uuid().optional() };
 const own: Partial<Record<PassType, object>> = {
   EMPLOYEE: { employeeId: ref.nullish() },
   VISITOR: { visitorName: text(150), company: z.string().trim().max(150).default(''), contact: optional(100), hostEmployeeId: ref, vehicleNo: optional(30) },
@@ -164,8 +166,12 @@ export async function newNumber(type: PassType) {
   const series = `${getSettings()[`prefix.${type.toLowerCase() as 'visitor'}`]}-${today().slice(0, 4)}`;
   return `${series}-${String(await nextId('number:' + series)).padStart(6, '0')}`;
 }
-async function savePass(t: Tx, ctx: Pick<Ctx, 'user' | 'requestId' | 'ip'>, b: Body, existing?: Pass) {
+async function savePass(t: Tx, ctx: Pick<Ctx, 'user' | 'requestId' | 'ip'>, b: Body, existing?: Pass): Promise<{ id: number; repeated?: true }> {
   const u = ctx.user;
+  if (!existing && b.clientKey) {
+    const before = await c.gate_passes.findOne({ requesterId: u.id, clientKey: b.clientKey }, { ...t.o, projection: { _id: 1 } });
+    if (before) return { id: before._id, repeated: true };
+  }
   if (!can(u, 'pass.create.' + b.type.toLowerCase())) throw forbidden();
   requiresModule(b.type);
   const reason = await c.pass_reasons.findOne({ _id: b.reasonId, passType: b.type, isActive: true }, t.o);
@@ -227,7 +233,7 @@ async function savePass(t: Tx, ctx: Pick<Ctx, 'user' | 'requestId' | 'ip'>, b: B
   if (existing) Object.assign(existing, shared, own);
   else {
     const now = new Date(), passNo = await newNumber(type);
-    await t.add('gate_passes', { _id: id, passNo, type: b.type, status: 'DRAFT', requesterId: u.id, ...shared, ...own, approvals: [], qr: [], history: [{ from: null, to: 'DRAFT', at: now, actorId: u.id, note: null }],
+    await t.add('gate_passes', { _id: id, passNo, type: b.type, status: 'DRAFT', requesterId: u.id, ...(b.clientKey && { clientKey: b.clientKey }), ...shared, ...own, approvals: [], qr: [], history: [{ from: null, to: 'DRAFT', at: now, actorId: u.id, note: null }],
       validFrom: null, validUntil: null, submittedAt: null, issuedAt: null, completedAt: null, closedReason: null, overdueNotifiedAt: null, dueSoonNotifiedAt: null,
       movementCount: 0, firstMovementAt: null, lastMovementAt: null, firstGateId: null, createdAt: now, updatedAt: now });
   }
@@ -236,7 +242,41 @@ async function savePass(t: Tx, ctx: Pick<Ctx, 'user' | 'requestId' | 'ip'>, b: B
 }
 
 const canCreate = APPROVAL_TYPES.map((t) => 'pass.create.' + t.toLowerCase());
-route('POST /passes', { summary: 'Create a draft gate pass', perm: canCreate, body: passBody, handler: ({ body, ...ctx }) => tx((t) => savePass(t, ctx, structuredClone(body))) });
+route('POST /passes', {
+  summary: 'Create a draft gate pass. Sent again with the same clientKey, it returns the first draft.', perm: canCreate, body: passBody,
+  handler: ({ body, ...ctx }) => tx((t) => savePass(t, ctx, structuredClone(body))).catch(async (e) => {
+    // Two copies at the same moment: the unique index lets one in; the other gets the same answer.
+    const first = e.code === 11000 && body.clientKey && (await c.gate_passes.findOne({ requesterId: ctx.user.id, clientKey: body.clientKey }, { projection: { _id: 1 } }));
+    if (first) return { id: first._id, repeated: true as const };
+    throw e;
+  }),
+});
+
+/** The answers of an earlier pass as a new request body, starting soon and lasting as long as the original. */
+function bodyOf(p: Pass) {
+  const decryptIf = (f: Field, v: any) => (f.kind === 'private' && v ? decrypt(v) : v);
+  const details = Object.fromEntries(FIELDS[p.type].filter((f) => p.details?.[f.key] != null).map((f) => [f.key, decryptIf(f, p.details[f.key])]));
+  const startsAt = new Date(Math.ceil((Date.now() + 10 * 60_000) / 60_000) * 60_000), span = p.returnDueAt ? p.returnDueAt.getTime() - p.startsAt.getTime() : 0;
+  const itemFields = ITEM_FIELDS[p.type];
+  return { type: p.type, reasonId: p.reasonId, purpose: p.purpose, gateId: p.gateId, startsAt, returnDueAt: p.returnDueAt ? new Date(startsAt.getTime() + span) : null, ...details,
+    vehicleNo: p.vehicleNo ?? null, responsibleEmployeeId: p.responsibleEmployeeId ?? null,
+    ...(p.type === 'EMPLOYEE' && { employeeId: p.employee?.employeeId }),
+    ...(p.type === 'VISITOR' && { visitorName: p.visitor.visitorName, company: p.visitor.company ?? '', contact: p.visitor.contactEnc ? decrypt(p.visitor.contactEnc) : null, hostEmployeeId: p.visitor.hostEmployeeId, vehicleNo: p.visitor.vehicleNo ?? null }),
+    ...(itemFields && { items: p.items.map((i: any) => ({ ...Object.fromEntries(itemFields.map((f) => [f.key, i[f.key] ?? null])), quantity: i.quantity })) }) };
+}
+route('POST /passes/:id/duplicate', {
+  summary: 'Copy one of my passes into a new draft. Everything is checked again as for a new request.', perm: canCreate,
+  handler: ({ id, ...ctx }) => tx(async (t) => {
+    const p = await lockPass(t, id());
+    if (p.requesterId !== ctx.user.id) throw notFound('Gate pass');
+    if (!APPROVAL_TYPES.includes(p.type as any)) throw invalid('This kind of pass cannot be copied. Start a new request.');
+    const parsed = passBody.safeParse(bodyOf(p));
+    if (!parsed.success) throw invalid('This pass cannot be copied any more. Start a new request.');
+    const made = await savePass(t, ctx, parsed.data);
+    await audit(t, ctx, 'pass.duplicated', 'gate_pass', made.id, { from: p._id });
+    return made;
+  }),
+});
 
 async function ownDraft(t: Tx, user: User, id: number) {
   const p = await lockPass(t, id);

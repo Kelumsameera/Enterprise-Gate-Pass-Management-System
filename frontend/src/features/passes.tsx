@@ -98,6 +98,7 @@ export function PassView({ id }: { id: string }) {
   return <><PageHead title={p ? p.passNo : t('Gate pass')} crumbs={[['/passes', t('Gate passes')]]}>{p && <>
     {todo && <Decide id={todo.id} passId={p.id} passNo={p.passNo} onDone={d.reload} />}
     {p.actions.edit && <><Button onClick={() => router.push(`/passes/${id}/edit`)}>{t('Edit')}</Button><Button variant="primary" onClick={() => setAsk('submit')}>{t('Submit request')}</Button></>}
+    {p.actions.duplicate && <Button icon="plus" onClick={async () => { try { const made = await api.post(`/passes/${id}/duplicate`); toast(say('A new draft was made from this pass. Check the dates before you submit it.')); router.push(`/passes/${made.id}/edit`); } catch (e) { toast((e as Error).message, 'bad'); } }}>{t('Duplicate as draft')}</Button>}
     {actions.map(([label, a, main]) => <Button key={label} variant={main ? 'primary' : a.danger && a.post.endsWith('revoke') ? 'danger' : ''} onClick={() => setAction(a)}>{label}</Button>)}</>}
   </PageHead>
   <Loaded of={d}>{p && <div className="split">
