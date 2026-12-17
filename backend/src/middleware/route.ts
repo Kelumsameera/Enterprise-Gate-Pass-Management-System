@@ -43,7 +43,9 @@ const json = express.json({ limit: '256kb' });
 
 /** Permissions that control the system itself. */
 export const ADMINISTRATIVE = ['user.manage', 'role.manage', 'settings.manage', 'workflow.manage', 'audit.view', 'gate.manage', 'retention.manage'];
-export const mfaMissing = (u: User) => getSettings()['auth.require_admin_mfa'] && !u.mfaEnabled && ADMINISTRATIVE.some((k) => u.permissions.includes(k));
+/** True in production whatever the setting says: an administrator account must not depend on a password alone. */
+export const adminMfaRequired = () => config.NODE_ENV === 'production' || getSettings()['auth.require_admin_mfa'];
+export const mfaMissing = (u: User) => adminMfaRequired() && !u.mfaEnabled && ADMINISTRATIVE.some((k) => u.permissions.includes(k));
 export const can = (u: User, p: string | string[]) => (Array.isArray(p) ? p : [p]).some((k) => u.permissions.includes(k));
 
 export function route<B = undefined, Q = undefined>(spec: `${'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'} ${string}`, def: Def<B, Q>) {

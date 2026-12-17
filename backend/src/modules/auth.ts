@@ -5,7 +5,7 @@ import { config } from '../config/config.ts';
 import { PASS_TYPES } from '../../../shared/domain.ts';
 import { LANGUAGES } from '../../../shared/i18n.ts';
 import { c, db, nextId, tx, type Tx } from '../database/db.ts';
-import { mfaMissing, route, type Actor } from '../middleware/route.ts';
+import { ADMINISTRATIVE, adminMfaRequired, can, mfaMissing, route, type Actor } from '../middleware/route.ts';
 import { sharedLimit } from '../middleware/rate-limit.ts';
 import { clearCookie, startSession } from '../middleware/session.ts';
 import { audit } from '../services/audit.ts';
@@ -13,7 +13,7 @@ import { emit } from '../services/events.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
 import { getSettings } from '../services/settings.ts';
 import { decrypt, encrypt, hashPassword, newTotpSecret, randomToken, sha256, verifyPassword, verifyTotp } from '../utils/crypto.ts';
-import { AppError, conflict, invalid } from '../utils/errors.ts';
+import { AppError, conflict, forbidden, invalid } from '../utils/errors.ts';
 import { tr } from '../utils/language.ts';
 
 export const password = z.string().min(12, 'Use at least 12 characters').max(200);
@@ -181,6 +181,7 @@ route('POST /auth/mfa', {
   body: z.object({ enabled: z.boolean(), code: z.string().trim().min(6).max(10) }),
   handler: async ({ user, body, ip, requestId }) => {
     await sharedLimit('mfa:' + user.id, 10, 300);
+    if (!body.enabled && adminMfaRequired() && can(user, ADMINISTRATIVE)) throw forbidden('Administrators must keep multi-factor sign-in on.');
     const u: any = await c.users.findOne({ _id: user.id });
     if (!u.mfaSecretEnc || !(await consumeMfa(u as any, body.code))) throw invalid('That code is not correct. Wait for a new code and try again.');
     await tx(async (t) => {
