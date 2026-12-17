@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, test } from 'node:test';
 import { createServer, type AddressInfo } from 'node:net';
-import { ago, as, c as data, close, db, draft, employeeId, gate, issued, move, pass, resetLimits, setPass, verify } from './helpers.ts';
+import { randomUUID } from 'node:crypto';
+import { ago, as, c as data, close, db, draft, employeeId, gate, inMinutes, issued, jobs, move, pass, reason, resetLimits, setPass, submitted, verify } from './helpers.ts';
 const { config } = await import('../src/config/config.ts');
 
 after(close);
@@ -136,4 +137,88 @@ test('uploads go through the virus scanner when one is configured, and are refus
     (config as any).CLAMAV_URL = '';
     scanner.close();
   }
+});
+
+test('a draft sent twice with the same clientKey is created once, also at the same moment', async () => {
+  const u = await as('employee'), body = { type: 'EMPLOYEE', reasonId: await reason('EMPLOYEE', 'Temporary exit'), purpose: 'Twice', startsAt: inMinutes(5), returnDueAt: inMinutes(90), clientKey: randomUUID() };
+  const first = await u.ok('POST', '/passes', body), again = await u.ok('POST', '/passes', body);
+  assert.equal(again.id, first.id);
+  assert.equal(again.repeated, true);
+  const key = randomUUID(), both = await Promise.all([u.ok('POST', '/passes', { ...body, clientKey: key }), u.ok('POST', '/passes', { ...body, clientKey: key })]);
+  assert.equal(both[0].id, both[1].id);
+  assert.equal(await data.gate_passes.countDocuments({ clientKey: key }), 1);
+  // Another person with the same key gets their own draft.
+  const other = await (await as('employee2')).ok('POST', '/passes', { ...body, clientKey: key });
+  assert.notEqual(other.id, both[0].id);
+});
+
+test('a pass can be copied into a new draft by its requester only, and is checked again', async () => {
+  const u = await as('employee'), p = await issued('employee', { purpose: 'Monthly bank visit' });
+  const made = await u.ok('POST', `/passes/${p.id}/duplicate`);
+  const copy = await pass(made.id), original = await pass(p.id);
+  assert.equal(copy.status, 'DRAFT');
+  assert.notEqual(copy.passNo, original.passNo);
+  assert.equal(copy.purpose, 'Monthly bank visit');
+  assert.equal(copy.employee.employeeId, original.employee.employeeId);
+  assert.ok(copy.startsAt > new Date(), 'starts in the future');
+  assert.equal(copy.returnDueAt.getTime() - copy.startsAt.getTime(), original.returnDueAt.getTime() - original.startsAt.getTime());
+  assert.deepEqual(copy.approvals, []);
+  assert.equal((await (await as('employee2')).call('POST', `/passes/${p.id}/duplicate`)).status, 404, 'not someone else');
+  assert.equal((await u.ok('GET', `/passes/${p.id}`)).actions.duplicate, true);
+  // A reason switched off since then is not copied silently.
+  await data.pass_reasons.updateOne({ _id: original.reasonId }, { $set: { isActive: false } });
+  try { assert.equal((await u.call('POST', `/passes/${p.id}/duplicate`)).status, 422); } finally { await data.pass_reasons.updateOne({ _id: original.reasonId }, { $set: { isActive: true } }); }
+});
+
+test('notifications can be filtered by category, unread and words', async () => {
+  await submitted('employee', { purpose: 'Category check' });
+  while (await jobs.processEvents());
+  const exec = await as('executive');
+  const all = await exec.ok('GET', '/notifications?pageSize=100'), approvals = await exec.ok('GET', '/notifications?category=approvals&pageSize=100');
+  assert.ok(approvals.length > 0);
+  assert.ok(approvals.every((n: any) => ['APPROVAL_REQUIRED', 'PASS_SUBMITTED', 'PASS_STEP_APPROVED', 'PASS_REJECTED', 'PASS_ISSUED', 'PASS_REVOKED', 'PASS_EXPIRED'].includes(n.type)));
+  assert.equal((await exec.ok('GET', '/notifications?category=gate&pageSize=100')).filter((n: any) => n.type === 'APPROVAL_REQUIRED').length, 0);
+  const word = all[0].title.split(' ')[0], found = await exec.ok('GET', `/notifications?q=${encodeURIComponent(word)}&pageSize=100`);
+  assert.ok(found.length > 0 && found.length <= all.length);
+  await exec.ok('POST', '/notifications/read', {});
+  assert.equal((await exec.ok('GET', '/notifications?unread=1')).length, 0);
+  assert.equal((await exec.call('GET', '/notifications?category=nothing')).status, 422);
+});
+
+test('settings export without secrets, import with checks, and a change history', async () => {
+  const admin = await as('admin');
+  const file = await admin.ok('GET', '/settings/export');
+  assert.equal(file.format, 'gpms-settings-1');
+  assert.equal('branding.logo' in file.values, false);
+  assert.doesNotMatch(JSON.stringify(file), /APP_KEY|MONGODB|SMTP|password/i);
+  const { version } = await admin.ok('GET', '/settings');
+  const changed = { ...file, values: { ...file.values, 'auth.session_idle_minutes': 45 } };
+  const r = await admin.ok('POST', '/settings/import', { version, reason: 'Copy from the test server', file: changed });
+  assert.deepEqual(r.changed, ['auth.session_idle_minutes']);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal((await admin.ok('GET', '/settings')).values['auth.session_idle_minutes'], 45);
+  const bad = await admin.call('POST', '/settings/import', { version: version + 1, reason: 'Unknown key', file: { ...file, values: { 'no.such.setting': 1 } } });
+  assert.equal(bad.status, 422);
+  const stale = await admin.call('POST', '/settings/import', { version, reason: 'Old version', file });
+  assert.equal(stale.status, 409, 'a file never overwrites a change made meanwhile');
+  const history = await admin.ok('GET', '/settings/history');
+  assert.equal(history[0].action, 'settings.import');
+  assert.equal(history[0].after.reason, 'Copy from the test server');
+  assert.equal((await (await as('employee')).call('GET', '/settings/export')).status, 403);
+  await admin.ok('POST', '/settings/import', { version: version + 1, reason: 'Put it back', file });
+});
+
+test('system health shows the last checked backup and the audit chain check', async () => {
+  const admin = await as('admin');
+  await data.system_status.deleteMany({});
+  let h = await admin.ok('GET', '/health');
+  assert.equal(h.lastBackupAt, null);
+  assert.equal(h.backupLate, true);
+  assert.equal(h.auditCheck, null);
+  const check = await admin.ok('POST', '/audit/verify');
+  await data.system_status.updateOne({ _id: 'backup' }, { $set: { at: new Date(), records: 10 } }, { upsert: true });
+  h = await admin.ok('GET', '/health');
+  assert.equal(h.auditCheck.ok, check.ok);
+  assert.equal(h.backupLate, false);
+  assert.ok(h.lastBackupAt);
 });

@@ -50,6 +50,14 @@ export const EVENT_TYPES = [
   'GATE_MOVEMENT', 'VISITOR_ARRIVED', 'GUARDROOM_RECORD', 'ACCOUNT_REQUEST',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+/** Groups for the notification centre. Every event type is in exactly one. */
+export const NOTIFICATION_CATEGORIES = {
+  approvals: ['APPROVAL_REQUIRED', 'PASS_SUBMITTED', 'PASS_STEP_APPROVED', 'PASS_REJECTED', 'PASS_ISSUED', 'PASS_REVOKED', 'PASS_EXPIRED'],
+  returns: ['RETURN_DUE_SOON', 'RETURN_OVERDUE'],
+  gate: ['GATE_MOVEMENT', 'VISITOR_ARRIVED', 'GUARDROOM_RECORD'],
+  security: ['SECURITY_INCIDENT', 'ACCOUNT_SECURITY', 'ACCOUNT_REQUEST'],
+} as const satisfies Record<string, readonly EventType[]>;
+export type NotificationCategory = keyof typeof NOTIFICATION_CATEGORIES;
 /** People always receive these by email when email works, whatever they prefer. */
 export const MANDATORY_EVENTS: string[] = ['APPROVAL_REQUIRED', 'ACCOUNT_SECURITY', 'SECURITY_INCIDENT'];
 

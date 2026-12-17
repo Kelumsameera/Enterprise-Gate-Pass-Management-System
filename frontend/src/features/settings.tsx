@@ -2,16 +2,16 @@
 // Central administration settings. The server checks every value again.
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PASS_TYPES } from '@shared/domain';
+import { PASS_TYPES, type NotificationCategory } from '@shared/domain';
 import { FIELDS } from '@shared/fields';
 import { Icon, type IconName } from '@/components/icons';
-import { Alert, Button, Checkbox, Empty, Facts, FormActions, Input, Loaded, Modal, MultiCheck, PageHead, Pager, Panel, PassTypeLabel, Select, Table, Textarea } from '@/components/ui';
+import { Alert, Button, Checkbox, Empty, Facts, FormActions, Input, Loaded, Modal, MultiCheck, PageHead, Pager, Panel, PassTypeLabel, Select, Table, Tabs, Textarea } from '@/components/ui';
 import { ClearNotifications, NotificationList } from '@/components/notifications';
 import { useData, useForm } from '@/hooks/data';
 import { local, mark, say, t } from '@/i18n';
 import { useSession } from '@/providers/session';
 import { api, jpeg, request } from '@/services/api';
-import { typeName, words } from '@/utils/format';
+import { dateTime, typeName, words } from '@/utils/format';
 import { Retention } from './retention';
 
 type Item = [key: string, label: string, hint?: string];
@@ -112,12 +112,17 @@ function Health() {
   const { can, toast } = useSession(), d = useData('/health'), h = d.data, [sending, setSending] = useState(false);
   const test = async () => { setSending(true); await api.post('/settings/test-email').then((r) => toast(say('Test email sent to {sentTo}.', { sentTo: r.sentTo })), (e) => toast(e.message, 'bad')); setSending(false); };
   return <Loaded of={d}>{h && <div className="body stack"><Facts items={[[t('Database response'), t('{databaseMs} ms', { databaseMs: h.databaseMs })], [t('Database size'), t('{v} MB', { v: (h.databaseBytes / 1048576).toFixed(1) })], [t('Database connections'), h.dbConnections], [t('API memory'), t('{memoryMb} MB', { memoryMb: h.memoryMb })], [t('API running for'), t('{v} h {v2} min', { v: Math.floor(h.uptimeSeconds / 3600), v2: Math.floor((h.uptimeSeconds % 3600) / 60) })],
-    [t('Live screens connected'), h.liveClients], [t('Events waiting'), h.queuedEvents], [t('Failed emails'), h.failedDeliveries], [t('Audit records not yet sealed'), h.unsealedAudit], [t('Email'), h.emailConfigured ? t('Configured') : t('Not configured')]]} />{h.failures.length > 0 && <Table caption={t('Email problems')} rows={h.failures as any[]} columns={[{ label: t('Email'), render: (r) => r.title }, { label: t('Status'), render: (r) => words(r.status) }, { label: t('Attempts'), render: (r) => r.attempts }, { label: t('Last error'), render: (r) => r.lastError }]} />}
+    [t('Live screens connected'), h.liveClients], [t('Events waiting'), h.queuedEvents], [t('Failed emails'), h.failedDeliveries], [t('Audit records not yet sealed'), h.unsealedAudit], [t('Email'), h.emailConfigured ? t('Configured') : t('Not configured')],
+      [t('Virus scanner'), h.virusScanner ? t('Configured') : t('Not configured')],
+      [t('Last checked backup'), h.lastBackupAt ? dateTime(h.lastBackupAt) : t('None recorded')],
+      [t('Audit chain'), h.auditCheck ? `${h.auditCheck.ok ? t('Intact') : t('Broken')} (${dateTime(h.auditCheck.at)})` : t('Not checked yet')]]} />
+    {h.backupLate && <Alert tone="warn">{t('No checked backup in the last 26 hours. Run the backup and check that it finishes.')}</Alert>}
+    {h.auditCheck && !h.auditCheck.ok && <Alert tone="bad">{t('The audit chain is broken. Records may have been changed outside the system. Report it to IT security now.')}</Alert>}{h.failures.length > 0 && <Table caption={t('Email problems')} rows={h.failures as any[]} columns={[{ label: t('Email'), render: (r) => r.title }, { label: t('Status'), render: (r) => words(r.status) }, { label: t('Attempts'), render: (r) => r.attempts }, { label: t('Last error'), render: (r) => r.lastError }]} />}
     <div className="row"><Button onClick={d.reload}>{t('Refresh')}</Button>{can('settings.manage') && <Button busy={sending} onClick={test}>{t('Send me a test email')}</Button>}</div></div>}</Loaded>;
 }
 export function Settings() {
   const { can } = useSession(), [q, setQ] = useState('');
-  const more: [string, string, IconName, boolean, ReactNode][] = [['templates', t('Notification texts'), 'bell', can('settings.manage'), <Templates key="t" />], ['retention', t('Data retention'), 'clock', can('retention.manage'), <Retention key="r" />], ['health', t('System health'), 'chart', can('system.health'), <Health key="h" />]];
+  const more: [string, string, IconName, boolean, ReactNode][] = [['templates', t('Notification texts'), 'bell', can('settings.manage'), <Templates key="t" />], ['retention', t('Data retention'), 'clock', can('retention.manage'), <Retention key="r" />], ['health', t('System health'), 'chart', can('system.health'), <Health key="h" />], ['transfer', t('Export, import and history'), 'log', can('settings.manage'), <Transfer key="x" />]];
   const all = [...(can('settings.manage') ? SECTIONS.map((s) => [s.key, t(s.label), s.icon] as const) : []), ...more.filter((m) => m[3])];
   const [tab, setTab] = useState<string>(all[0]?.[0]), other = more.find(([k]) => k === tab), searching = q.length > 1;
   return <><PageHead title={t('Settings')}>{can('settings.manage') && <div style={{ width: 'min(280px, 100%)' }}><Input hideLabel type="search" label={t('Search settings')} placeholder={t('Search settings')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}</PageHead>
@@ -125,8 +130,42 @@ export function Settings() {
       <div style={{ minWidth: 0 }}>{can('settings.manage') && <div hidden={!searching && !!other}><GeneralData section={tab} q={searching ? q : ''} /></div>}{!searching && other && <Panel title={other[1]}>{other[4]}</Panel>}</div></div></>;
 }
 
+const CATEGORIES: [NotificationCategory | 'all', string][] = [['all', mark('All')], ['approvals', mark('Requests and approvals')], ['returns', mark('Returns and overdue')], ['gate', mark('Gate and visitors')], ['security', mark('Security and accounts')]];
+/** Settings move between servers as a file without secrets. Every change, typed or imported, is listed with its reason. */
+function Transfer() {
+  const { toast } = useSession(), [page, setPage] = useState(1), h = useData<any[]>(`/settings/history?page=${page}`), [file, setFile] = useState<any>(null), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const download = async () => {
+    const data = await api.get('/settings/export'), url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: `gpms-settings-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    URL.revokeObjectURL(url);
+  };
+  const read = async (f: File | undefined) => { setError(''); setFile(null); if (!f) return; try { const x = JSON.parse(await f.text()); if (x.format !== 'gpms-settings-1') throw new Error(); setFile(x); } catch { setError(say('This is not a GPMS settings file.')); } };
+  const apply = async () => {
+    setBusy(true); setError('');
+    try { const { version } = await api.get('/settings'), r = await api.post('/settings/import', { version, reason, file }); toast(say('{n} settings changed.', { n: r.changed.length })); setFile(null); setReason(''); h.reload(); } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+  return <div className="body stack">
+    <p className="muted">{t('The file holds no passwords or keys; those stay in the server environment. The logo is not included.')}</p>
+    <div className="row"><Button icon="log" onClick={() => void download().catch((e) => toast(e.message, 'bad'))}>{t('Export settings')}</Button></div>
+    <label className="field"><span className="lbl">{t('Import a settings file')}</span><input type="file" accept="application/json,.json" onChange={(e) => void read(e.target.files?.[0])} /></label>
+    {file && <><Alert tone="warn">{t('Exported {at}. Every value is checked again before it is saved.', { at: dateTime(file.exportedAt) })}</Alert>
+      <Input label={t('Reason')} required minLength={5} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="row"><Button variant="primary" busy={busy} disabled={reason.trim().length < 5} onClick={() => void apply()}>{t('Apply settings')}</Button></div></>}
+    <Alert>{error}</Alert>
+    <h3>{t('Change history')}</h3>
+    <Loaded of={h}><Table caption={t('Change history')} empty={t('No changes yet.')} rows={h.data ?? []} columns={[{ label: t('Time'), render: (r) => dateTime(r.createdAt) }, { label: t('By'), render: (r) => r.actorName },
+      { label: t('Changed'), render: (r) => <span className="wrap">{Object.keys(r.after ?? {}).filter((k) => k !== 'reason').join(', ')}</span> }, { label: t('Reason'), render: (r) => r.after?.reason ?? '' }]} /><Pager meta={h.meta} onPage={setPage} /></Loaded>
+  </div>;
+}
+
 export function Notifications() {
-  const [page, setPage] = useState(1), d = useData<any[]>(`/notifications?page=${page}`, ['notifications']);
+  const [page, setPage] = useState(1), [category, setCategory] = useState<NotificationCategory | 'all'>('all'), [unread, setUnread] = useState(false), [q, setQ] = useState(''), [find, setFind] = useState('');
+  useEffect(() => { const timer = setTimeout(() => { setFind(q.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [q]);
+  const query = new URLSearchParams(Object.entries({ page: String(page), category: category === 'all' ? '' : category, unread: unread ? '1' : '', q: find }).filter(([, v]) => v));
+  const d = useData<any[]>(`/notifications?${query}`, ['notifications']);
   return <><PageHead title={t('Notifications')}><Button onClick={() => api.post('/notifications/read', {}).then(d.reload)}>{t('Mark all read')}</Button><ClearNotifications of={d} /></PageHead>
-    <Panel><Loaded of={d}><NotificationList of={d} /><Pager meta={d.meta} onPage={setPage} /></Loaded></Panel></>;
+    <Panel><Tabs label={t('Notifications')} value={category} onChange={(c) => { setCategory(c); setPage(1); }} items={CATEGORIES.map(([k, l]) => [k, t(l)])} />
+      <div className="filters"><Input label={t('Search')} icon="search" type="search" maxLength={100} value={q} onChange={(e) => setQ(e.target.value)} /><Checkbox label={t('Only unread')} checked={unread} onChange={(e) => { setUnread(e.target.checked); setPage(1); }} /></div>
+      <Loaded of={d}><NotificationList of={d} /><Pager meta={d.meta} onPage={setPage} /></Loaded></Panel></>;
 }

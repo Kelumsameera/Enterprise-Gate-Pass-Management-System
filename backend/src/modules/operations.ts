@@ -1,14 +1,14 @@
 // Notifications, incidents, dashboard, audit log, settings, health and the live event stream.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { MANDATORY_EVENTS, PASS_TYPES, PENDING_STATUSES } from '../../../shared/domain.ts';
+import { MANDATORY_EVENTS, NOTIFICATION_CATEGORIES, PASS_TYPES, PENDING_STATUSES, type NotificationCategory } from '../../../shared/domain.ts';
 import { config } from '../config/config.ts';
 import { c, connections, database, db, nextId, row, tx } from '../database/db.ts';
 import { can, openApi, pageQuery, route } from '../middleware/route.ts';
 import { sharedLimit } from '../middleware/rate-limit.ts';
 import { loadSession } from '../middleware/session.ts';
 import { usersWith } from '../services/access.ts';
-import { audit, unsealed, verifyAudit } from '../services/audit.ts';
+import { audit, checkAudit, unsealed } from '../services/audit.ts';
 import { emit, live, liveClients, subscribe } from '../services/events.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
 import { scannerConfigured } from '../services/scan.ts';
@@ -27,10 +27,14 @@ route('GET /events', {
 
 // --- Notifications -----------------------------------------------------------------
 route('GET /notifications', {
-  summary: 'My notifications with unread count', query: z.object(pageQuery),
+  summary: 'My notifications with unread count. Filter by category, unread, or words in the title or text',
+  query: z.object({ ...pageQuery, category: z.enum(Object.keys(NOTIFICATION_CATEGORIES) as [NotificationCategory]).optional(), unread: z.enum(['1', 'true']).optional() }),
   handler: async ({ user, query: q }) => {
+    const words = q.q && contains(q.q);
+    const match = and([{ userId: user.id, clearedAt: null }, q.category && { type: { $in: NOTIFICATION_CATEGORIES[q.category] } }, q.unread && { readAt: null },
+      words && { $or: [{ title: words }, { body: words }, { titleSi: words }, { bodySi: words }] }]);
     const at = new Date(), [page, unread] = await Promise.all([
-      list('notifications', { userId: user.id, clearedAt: null }, { createdAt: -1, _id: -1 }, q, [{ $project: { type: 1, title: localName('title'), body: localName('body'), link: 1, readAt: 1, createdAt: 1 } }]),
+      list('notifications', match, { createdAt: -1, _id: -1 }, q, [{ $project: { type: 1, title: localName('title'), body: localName('body'), link: 1, readAt: 1, createdAt: 1 } }]),
       c.notifications.countDocuments({ userId: user.id, readAt: null })]);
     page.meta = { ...page.meta, unread, at };
     return page;
@@ -163,7 +167,7 @@ route('GET /audit', {
       { createdAt: -1, _id: -1 }, q, join('users', 'actorId', 'actorName', 'displayName'));
   },
 });
-route('POST /audit/verify', { summary: 'Check the audit hash chain for tampering', perm: 'audit.view', handler: () => verifyAudit() });
+route('POST /audit/verify', { summary: 'Check the audit hash chain for tampering', perm: 'audit.view', handler: () => checkAudit() });
 
 // --- Settings ------------------------------------------------------------------------------
 route('GET /settings', { summary: 'System settings', perm: 'settings.manage', handler: () => ({ version: settingsVersion(), values: getSettings() }) });
@@ -181,6 +185,39 @@ route('PUT /settings', {
     await live(t, { topic: 'settings' });
     await audit(t, ctx, 'settings.update', 'settings', null, { ...body, ...(reason && { reason }) }, Object.fromEntries(changes.map(([k]) => [k, (getSettings() as any)[k]])));
   }),
+});
+
+/** Settings hold no passwords or keys (those stay in the server's environment). The logo is a file id on this server, so it stays behind. */
+const PORTABLE = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([k]) => k !== 'branding.logo'));
+route('GET /settings/export', {
+  summary: 'All settings as a file for another server. Contains no secrets', perm: 'settings.manage',
+  handler: async (ctx) => {
+    await audit(db, ctx, 'settings.export', 'settings', null);
+    return { format: 'gpms-settings-1', exportedAt: new Date(), values: PORTABLE(getSettings() as any) };
+  },
+});
+route('POST /settings/import', {
+  summary: 'Apply an exported settings file. Every value is checked as if typed in; unknown keys are refused', perm: 'settings.manage',
+  body: z.object({ version: z.number().int(), reason: z.string().trim().min(5, 'Give the reason').max(300), file: z.object({ format: z.literal('gpms-settings-1'), values: z.record(z.string(), z.unknown()) }) }),
+  handler: ({ body, ...ctx }) => tx(async (t) => {
+    const parsed = settingsSchema.partial().strict().safeParse(PORTABLE(body.file.values));
+    if (!parsed.success) throw invalid('This file has settings this server does not accept.', parsed.error.issues.slice(0, 20).map((i) => ({ field: i.path.join('.') || String((i as any).keys?.[0] ?? ''), message: i.message })));
+    const next = { ...getSettings(), ...parsed.data };
+    const prefixes = PASS_TYPES.map((x) => next[`prefix.${x.toLowerCase() as 'visitor'}`]);
+    if (new Set([...prefixes, 'GP']).size !== prefixes.length + 1) throw invalid('Every pass type needs its own prefix. GP belongs to old passes.');
+    const turn = await c.system_settings.updateOne({ _id: 'version' as any, value: body.version }, { $set: { value: body.version + 1 } }, t.o);
+    if (!turn.matchedCount) throw conflict('Someone else changed the settings. Reload the page and try again.', 'CHANGED');
+    const changes = Object.entries(parsed.data).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((getSettings() as any)[k]));
+    for (const [key, value] of changes) await c.system_settings.updateOne({ _id: key as any }, { $set: { value, updatedBy: ctx.user.id, updatedAt: new Date() } }, { ...t.o, upsert: true });
+    await live(t, { topic: 'settings' });
+    await audit(t, ctx, 'settings.import', 'settings', null, { ...Object.fromEntries(changes), reason: body.reason }, Object.fromEntries(changes.map(([k]) => [k, (getSettings() as any)[k]])));
+    return { changed: changes.map(([k]) => k) };
+  }),
+});
+route('GET /settings/history', {
+  summary: 'Who changed which settings, when and why', perm: 'settings.manage', query: z.object(pageQuery),
+  handler: ({ query: q }) => list('audit_logs', { action: { $in: ['settings.update', 'settings.import'] } }, { createdAt: -1, _id: -1 }, q,
+    [...join('users', 'actorId', 'actorName', 'displayName'), { $project: { action: 1, createdAt: 1, actorName: 1, after: 1, before: 1 } }]),
 });
 
 route('POST /settings/test-email', {
@@ -210,9 +247,12 @@ route('GET /health', {
     const databaseMs = Math.round((performance.now() - start) * 10) / 10;
     const [stats, queuedEvents, failedDeliveries, waiting, failures] = await Promise.all([database.stats(), c.app_events.countDocuments({ processedAt: null }), c.notifications.countDocuments({ 'email.status': 'FAILED' }), unsealed(1000),
       c.notifications.find({ 'email.lastError': { $type: 'string' } }, { projection: { title: 1, email: 1 } }).sort({ createdAt: -1 }).limit(10).toArray()]);
+    const status = Object.fromEntries((await c.system_status.find().toArray()).map(({ _id, ...s }) => [_id, s]));
+    const backupAge = status.backup ? Date.now() - status.backup.at.getTime() : null;
     return { databaseBytes: stats.storageSize + stats.indexSize, queuedEvents, failedDeliveries, unsealedAudit: waiting.length, failures: failures.map(({ email, ...n }) => ({ ...row(n), ...email })),
       databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(), virusScanner: scannerConfigured(),
-      deploymentMode: config.DEPLOYMENT_MODE, gateMovements: config.gateMovements };
+      deploymentMode: config.DEPLOYMENT_MODE, gateMovements: config.gateMovements,
+      lastBackupAt: status.backup?.at ?? null, backupLate: backupAge === null || backupAge > 26 * 3_600_000, auditCheck: status.audit ?? null };
   },
 });
 route('GET /branding', { summary: 'Company name and language for the sign-in page', public: true, handler: () => ({ companyName: getSettings()['branding.company_name'], language: getSettings()['language.default'], registration: getSettings()['auth.registration'], google: googleConfigured() }) });

@@ -36,7 +36,7 @@ test('a backup restores completely, and restore never overwrites', async () => {
       if (name.startsWith('system.')) continue;
       const h = createHash('sha256');
       let n = 0;
-      if (!['sessions', 'password_tokens', 'rate_limits', 'leases', 'live_events'].includes(name)) for await (const d of db.collection(name).find({}, { raw: true }).sort({ _id: 1 })) { h.update(d as any); n++; }
+      if (!['sessions', 'password_tokens', 'rate_limits', 'leases', 'live_events', 'system_status'].includes(name)) for await (const d of db.collection(name).find({}, { raw: true }).sort({ _id: 1 })) { h.update(d as any); n++; }
       out[name] = [n, h.digest('hex'), (await db.collection(name).indexes()).map((i) => i.name).sort(), (await db.listCollections({ name }).next() as any).options];
     }
     return out;

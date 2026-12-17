@@ -12,13 +12,13 @@ import { createGunzip, createGzip } from 'node:zlib';
 import { BSON, type Document } from 'mongodb';
 import { DATABASES } from '../config/config.ts';
 import { auditHmac } from '../utils/crypto.ts';
-import { client, database } from './db.ts';
+import { c, client, database } from './db.ts';
 
 const MAGIC = Buffer.from('GPMSBK1\n'), START = MAGIC.length + 12, TAG = 16;
 const stop = (message: string): never => { throw new Error(message); };
 const key = Buffer.from(process.env.BACKUP_KEY ?? '', 'base64');
 /** Short-lived records. Restoring old sessions or password links would be unsafe. */
-const SKIP = ['sessions', 'password_tokens', 'rate_limits', 'leases', 'live_events'];
+const SKIP = ['sessions', 'password_tokens', 'rate_limits', 'leases', 'live_events', 'system_status']; // system_status: written after the snapshot, and a restored copy must not show old checks as current
 /** Too large for one snapshot. Stored files never change, so reading them afterwards gives the same result. */
 const LATER = ['files.chunks'];
 
@@ -86,6 +86,8 @@ async function backup() {
     const { counts } = await verify(part);
     await rename(part, file);
     console.log(`Backup complete and checked: ${file} (${total(counts)} records)`);
+    // System health shows when the last checked backup was made. The file name stays on this machine only.
+    await c.system_status.updateOne({ _id: 'backup' }, { $set: { at: new Date(), records: total(counts) } }, { upsert: true });
   } catch (e) { await rm(part, { force: true }); throw e; }
   const days = Number(process.env.BACKUP_KEEP_DAYS || 0);
   // Old backup files of this database only, and only if a number of days was set.

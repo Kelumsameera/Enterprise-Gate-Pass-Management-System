@@ -34,6 +34,12 @@ export const sealAudit = () => lease('audit-seal', 60, async () => {
 });
 
 /** Recomputes the whole chain; reports the first record that no longer matches. */
+/** Checks the chain and keeps the outcome, so System health can show when it was last checked and whether it held. */
+export async function checkAudit() {
+  const result = await verifyAudit();
+  await c.system_status.updateOne({ _id: 'audit' }, { $set: { at: new Date(), ...result } }, { upsert: true });
+  return result;
+}
 export async function verifyAudit() {
   const anchor = await c.audit_anchors.findOne({}, { sort: { _id: -1 } });
   if (anchor && anchor.signature !== auditHmac(`anchor|${anchor._id}|${anchor.hash}`)) return { ok: false, checked: 0, brokenAtLogId: null };

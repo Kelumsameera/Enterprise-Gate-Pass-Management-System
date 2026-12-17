@@ -3,7 +3,7 @@ import { MANDATORY_EVENTS, PENDING_STATUSES } from '../../../shared/domain.ts';
 import { translate, type Language } from '../../../shared/i18n.ts';
 import { config } from '../config/config.ts';
 import { c, db, lease, nextId, tx } from '../database/db.ts';
-import { sealAudit } from '../services/audit.ts';
+import { checkAudit, sealAudit } from '../services/audit.ts';
 import { emit, live } from '../services/events.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
 import { localTime } from '../services/pdf.ts';
@@ -105,6 +105,12 @@ export const sweep = () => lease('sweep', 120, async () => {
   await approvalReminders();
 });
 
+/** Once a day one server checks the whole audit chain; a broken chain shows in System health. */
+export const auditCheck = () => lease('audit-check', 1800, async () => {
+  const last = await c.system_status.findOne({ _id: 'audit' });
+  if (!last || Date.now() - last.at.getTime() > 86_400_000) await checkAudit();
+});
+
 const timers: NodeJS.Timeout[] = [];
 const running = new Set<Promise<unknown>>();
 export function startJobs() {
@@ -123,6 +129,7 @@ export function startJobs() {
   every(10, 'email', sendEmails);
   every(15, 'audit-seal', sealAudit);
   every(30, 'sweep', sweep);
+  every(3600, 'audit-check', auditCheck);
 }
 export async function stopJobs() {
   timers.forEach(clearInterval);
