@@ -140,3 +140,15 @@ test('Google: connecting needs the password, MFA still applies, recovery disconn
   assert.equal((await new Browser().send('POST', '/auth/set-password', { token: link.split('#')[1], password: 'New-Password-2026!' })).status, 200);
   assert.match((await new Browser().google('g-exec')).to!, /register/, 'no longer connected');
 });
+
+test('an email is optional at registration, and a given one reaches the new account', async () => {
+  const id = await addEmployee('E2101', 'Kamala Silva'), visitor = new Browser();
+  assert.equal((await visitor.send('POST', '/auth/register', { ...details, employeeNo: 'E2101', email: 'not-an-email' })).status, 422);
+  assert.equal((await visitor.send('POST', '/auth/register', { ...details, employeeNo: 'E2101', email: 'Kamala@Example.test' })).status, 200);
+  assert.equal((await visitor.send('POST', '/auth/register', { ...details, employeeNo: 'E2102', email: '' })).status, 200, 'an empty email is fine');
+  const hr = await as('hr'), rows = (await hr.call('GET', '/registrations')).data, r = rows.find((x: any) => x.employeeNo === 'E2101');
+  assert.equal(r.email, 'kamala@example.test');
+  assert.equal(rows.find((x: any) => x.employeeNo === 'E2102').email, null);
+  assert.equal((await hr.call('POST', `/registrations/${r.id}/approve`, { employeeId: id, username: 'E2101' })).status, 204);
+  assert.equal((await c.users.findOne({ nameKey: 'e2101' }))!.email, 'kamala@example.test');
+});

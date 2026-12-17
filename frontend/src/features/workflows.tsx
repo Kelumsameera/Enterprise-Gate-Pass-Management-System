@@ -49,13 +49,13 @@ function ReasonForm({ r, onClose, onSaved }: { r: any; onClose: () => void; onSa
   const f = useForm<Record<string, any>>({ passType: 'EMPLOYEE', name: '', nameSi: '', returnRequired: true, attachmentRequired: false, isActive: true, ...r });
   return <Modal title={r.id ? t('Edit reason') : t('Add reason')} onClose={onClose}><form className="stack" onSubmit={f.submit(async (v) => { await (r.id ? api.put(`/reasons/${r.id}`, v) : api.post('/reasons', v)); onSaved(); })}>
     {!r.id && <Select label={t('Pass type')} options={PASS_TYPES.map((k) => [k, typeName(k)])} {...f.bind('passType')} />}<Input label={t('Name')} required {...f.bind('name')} /><Input label={t('Name in Sinhala')} lang="si" {...f.bind('nameSi')} />
-    <Checkbox label={t('Return is expected')} hint={t('Visitors and vehicles always have to leave again')} {...f.check('returnRequired')} /><Checkbox label={t('A supporting document is required')} {...f.check('attachmentRequired')} /><Checkbox label={t('Active')} {...f.check('isActive')} />
+    <Checkbox label={t('Return is expected')} hint={t('Visitors and vehicles always have to leave again')} {...f.check('returnRequired')} /><Checkbox label={t('Active')} {...f.check('isActive')} />
     <Alert>{f.message}</Alert><FormActions busy={f.busy} onCancel={onClose} /></form></Modal>;
 }
 function ReasonList() {
   const { toast } = useSession(), d = useData<any[]>('/reasons'), [form, setForm] = useState<any>(null);
   return <><div className="filters"><Button variant="primary" icon="plus" onClick={() => setForm({})}>{t('Add reason')}</Button></div><Loaded of={d}><Table caption={t('Reasons')} rows={d.data ?? []} columns={[
-    { label: t('Pass type'), render: (r) => <PassTypeLabel type={r.passType} /> }, { label: t('Reason'), render: (r) => local(r) }, { label: t('Return'), render: (r) => (r.returnRequired ? t('Expected') : t('Not expected')) }, { label: t('Document'), render: (r) => (r.attachmentRequired ? t('Required') : t('Optional')) },
+    { label: t('Pass type'), render: (r) => <PassTypeLabel type={r.passType} /> }, { label: t('Reason'), render: (r) => local(r) }, { label: t('Return'), render: (r) => (r.returnRequired ? t('Expected') : t('Not expected')) },
     { label: t('Status'), render: (r) => <Badge tone={r.isActive ? 'ok' : ''}>{r.isActive ? t('Active') : t('Inactive')}</Badge> }, { label: '', render: (r) => <Button onClick={() => setForm(r)}>{t('Edit')}</Button> }]} /></Loaded>
     {form && <ReasonForm r={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); toast(say('Reason saved.')); d.reload(); }} />}</>;
 }

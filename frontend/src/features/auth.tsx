@@ -81,13 +81,14 @@ export function Login() {
 
 export function Register() {
   const brand = useData('/branding'), known = useData(useQuery('google') ? '/auth/register' : null), g = known.data?.google;
-  const f = useForm<Record<string, any>>({ employeeNo: '', fullName: null, phone: '', password: '', again: '' }), [number, setNumber] = useState('');
+  const f = useForm<Record<string, any>>({ employeeNo: '', fullName: null, phone: '', email: '', password: '', again: '' }), [number, setNumber] = useState(''), [mailed, setMailed] = useState('');
   const send = async (v: Record<string, any>) => {
     if (!g && v.password !== v.again) throw new ApiError(422, '', say('The passwords do not match.'));
-    setNumber((await api.post('/auth/register', { employeeNo: v.employeeNo, fullName: v.fullName ?? g?.name ?? '', phone: v.phone, google: !!g, password: g ? null : v.password })).reference);
+    setMailed(g ? g.email : v.email?.trim() ?? '');
+    setNumber((await api.post('/auth/register', { employeeNo: v.employeeNo, fullName: v.fullName ?? g?.name ?? '', phone: v.phone, email: g ? null : v.email?.trim() || null, google: !!g, password: g ? null : v.password })).reference);
   };
   if (number) return <Frame title={t('Request sent')}><Alert tone="ok">{t('HR or an administrator will check your request. You can sign in after they approve it.')}</Alert>
-    <div><div className="muted small">{t('Your request number')}</div><strong className="num big-no">{number}</strong></div><p>{t('HR may ask for this number. Write it down.')}</p>
+    <div><div className="muted small">{t('Your request number')}</div><strong className="num big-no">{number}</strong></div><p>{t('HR may ask for this number. Write it down.')}</p>{mailed && <p>{t('We will also email {email} when your account is ready.', { email: mailed })}</p>}
     <p>{g ? t('Then choose Sign in with Google.') : t('Your username will be your employee number.')}</p><a className="btn" href="/login">{t('Back to sign in')}</a></Frame>;
   if (brand.data?.registration === false) return <Frame title={t('Create an account')}><Alert tone="info">{t('Registration is closed. Ask HR for an account.')}</Alert><a className="btn" href="/login">{t('Back to sign in')}</a></Frame>;
   return <Frame long title={t('Create an account')}><form className="stack" onSubmit={f.submit(send)}>
@@ -95,6 +96,7 @@ export function Register() {
     <Input label={t('Employee Number')} hint={t('It is on your company ID')} required maxLength={30} autoComplete="off" {...f.bind('employeeNo')} />
     <Input label={t('Full name')} required maxLength={120} autoComplete="name" {...f.bind('fullName')} value={f.values.fullName ?? g?.name ?? ''} />
     <Input label={t('Phone')} type="tel" required maxLength={40} autoComplete="tel" {...f.bind('phone')} />
+    {!g && <Input label={t('Email')} hint={t('Leave it empty if you have none. With an email we can tell you when your account is ready.')} type="email" required={false} maxLength={200} autoComplete="email" {...f.bind('email')} />}
     {!g && <><Input label={t('Password')} hint={t('At least 12 characters')} type="password" required minLength={12} autoComplete="new-password" {...f.bind('password')} /><Input label={t('Repeat password')} type="password" required autoComplete="new-password" {...f.bind('again')} /></>}
     <Alert>{f.message}</Alert><Button type="submit" variant="primary" busy={f.busy}>{t('Send request')}</Button><a className="btn plain" href="/login">{t('Back to sign in')}</a>
   </form></Frame>;

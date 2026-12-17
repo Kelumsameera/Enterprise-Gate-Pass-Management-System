@@ -257,3 +257,12 @@ test('drafts: validation, editing, submit once, disabled modules', async () => {
   assert.equal((await u.call('POST', '/passes', { type: 'EMPLOYEE', reasonId: await reason('EMPLOYEE', 'Early departure'), purpose: 'x', startsAt: inMinutes(5) })).status, 422, 'a type that is turned off');
   await turn(true);
 });
+
+test('supporting documents are optional, even for a reason that once required one', async () => {
+  const r = await reason('EMPLOYEE', 'Temporary exit');
+  await c.pass_reasons.updateOne({ _id: r }, { $set: { attachmentRequired: true } });
+  try {
+    const id = await draft('employee');
+    assert.equal((await (await as('employee')).call('POST', `/passes/${id}/submit`)).status, 200);
+  } finally { await c.pass_reasons.updateOne({ _id: r }, { $set: { attachmentRequired: false } }); }
+});

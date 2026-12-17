@@ -138,7 +138,8 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
           {v.items.length > 1 && <div><Button variant="plain" onClick={() => f.set({ items: v.items.filter((_: any, j: number) => j !== n) })}>{t('Remove item {v}', { v: n + 1 })}</Button></div>}</fieldset>; })}
       {sale > 0 && <div className="total">{t('Sale value')}<b className="num">{sale.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div>}
     </div></Panel>}
-    <Panel title={reason?.attachmentRequired ? t('Supporting documents (required)') : t('Supporting documents')}><div className="body stack">
+    <Panel title={t('Supporting documents (optional)')}><div className="body stack">
+      <p className="muted small">{t('You can submit without a document. Add one only if it helps the approver, for example a letter or a quotation.')}</p>
       {existing.map((a) => <div key={a.id} className="row">{a.filename}<Button variant="plain" onClick={() => request('DELETE', `/attachments/${a.id}`).then(() => setExisting((x) => x.filter((y) => y !== a)), (e) => toast(e.message, 'bad'))}>{t('Remove')}</Button></div>)}
       {files.map((x) => <div key={x.name + x.size} className="row">{x.name}<Button variant="plain" onClick={() => setFiles(files.filter((y) => y !== x))}>{t('Remove')}</Button></div>)}
       <Input label={t('Add files')} hint={t('PDF, PNG or JPEG, up to 5 MB each')} type="file" multiple accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />

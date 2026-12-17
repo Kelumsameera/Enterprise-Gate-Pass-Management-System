@@ -24,7 +24,8 @@ route('GET /auth/register', {
 route('POST /auth/register', {
   summary: 'Ask for an account. HR or an administrator decides', public: true,
   body: z.object({ employeeNo: z.string().trim().regex(/^[A-Za-z0-9._@/-]{1,30}$/, 'Check this value'), fullName: z.string().trim().min(2, 'Required').max(120),
-    phone: z.string().trim().min(7, 'Required').max(40).regex(/^[\d +()-]*$/, 'Use numbers, spaces and +'), password: password.nullish(), google: z.boolean().default(false) }),
+    phone: z.string().trim().min(7, 'Required').max(40).regex(/^[\d +()-]*$/, 'Use numbers, spaces and +'), password: password.nullish(),
+    email: z.email('Check this email address').max(200).nullish().or(z.literal('').transform(() => null)), google: z.boolean().default(false) }),
   handler: async ({ body: b, req, res, ip, requestId }) => {
     if (!getSettings()['auth.registration']) throw forbidden('Registration is closed. Ask HR for an account.');
     // Many people may register from the factory's one address, but nobody needs the same number often.
@@ -36,7 +37,7 @@ route('POST /auth/register', {
     const passwordHash = google ? null : await hashPassword(b.password!), reference = String(randomInt(100_000, 1_000_000)), id = await nextId('account_requests');
     await tx(async (t) => {
       // The answer is the same whether or not the employee exists, so numbers cannot be tried out here.
-      await t.add('account_requests', { _id: id, reference, employeeNo: b.employeeNo, noKey: b.employeeNo.toUpperCase(), fullName: b.fullName, phone: b.phone, email: google?.email ?? null, googleSub: google?.sub ?? null,
+      await t.add('account_requests', { _id: id, reference, employeeNo: b.employeeNo, noKey: b.employeeNo.toUpperCase(), fullName: b.fullName, phone: b.phone, email: google?.email ?? b.email?.toLowerCase() ?? null, googleSub: google?.sub ?? null,
         passwordHash, language: lang(), status: 'PENDING', createdAt: new Date(), decidedAt: null, decidedBy: null, reason: null });
       await emit(t, 'ACCOUNT_REQUEST', (await usersWith(t, 'registration.approve')).map((u) => u._id), { person: b.fullName, employeeNo: b.employeeNo, link: '/registrations' });
       await audit(t, { ip, requestId }, 'registration.create', 'account_request', id, { employeeNo: b.employeeNo, google: !!google });
@@ -63,7 +64,7 @@ async function decide(t: Tx, id: number, set: object) {
   if (!r) throw conflict('This request was already decided.');
   return r;
 }
-/** Only an address Google has confirmed is used. */
+/** The address Google confirmed, or the one the person gave (optional). Without one, nobody is emailed. */
 const tell = (r: any, text: string) => { if (r.email && mailConfigured()) sendMail(r.email, tr('Your GPMS account request', {}, r.language), text).catch((e) => console.error(JSON.stringify({ level: 'error', msg: 'registration email failed', error: e.message }))); };
 
 route('POST /registrations/:id/approve', {

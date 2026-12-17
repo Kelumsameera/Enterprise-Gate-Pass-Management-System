@@ -152,7 +152,7 @@ route('DELETE /workflows/:id', {
 
 // --- Reasons -----------------------------------------------------------------
 route('GET /reasons', { summary: 'Pass reasons', handler: async () => (await c.pass_reasons.find().sort({ passType: 1, _id: 1 }).toArray()).map(row) });
-const reasonBody = z.object({ name: z.string().trim().min(1).max(80), nameSi, returnRequired: z.boolean(), attachmentRequired: z.boolean(), isActive: z.boolean() });
+const reasonBody = z.object({ name: z.string().trim().min(1).max(80), nameSi, returnRequired: z.boolean(), attachmentRequired: z.boolean().default(false).transform(() => false), isActive: z.boolean() });
 route('POST /reasons', {
   summary: 'Add a pass reason', perm: 'workflow.manage', body: reasonBody.extend({ passType: z.enum(PASS_TYPES) }),
   handler: async ({ body: b, ...ctx }) => tx(async (t) => {

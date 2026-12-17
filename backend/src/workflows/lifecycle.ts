@@ -125,8 +125,8 @@ export async function submitPass(t: Tx, pass: Pass, actor: Actor) {
   if (pass.status !== 'DRAFT') throw conflict('This request was already submitted.');
   requiresModule(pass.type);
   if (workflowMode(pass.type) === 'NOTIFICATION_ONLY') throw conflict('This type of record is not submitted for approval.');
-  const s = getSettings(), reason = await c.pass_reasons.findOne({ _id: pass.reasonId }, t.o);
-  if (reason?.attachmentRequired && !(await c.attachments.findOne({ passId: pass._id }, t.o))) throw invalid('Requests for this reason need a supporting document.');
+  // Supporting documents are always optional: a request is never held back for want of one.
+  const s = getSettings();
   const validUntil = new Date(pass.startsAt.getTime() + s[`pass.late_minutes.${pass.type.toLowerCase() as 'employee'}`] * 60_000);
   if (validUntil < new Date()) throw invalid('The requested time has passed. Edit the request and choose a later time.');
   Object.assign(pass, { submittedAt: new Date(), validFrom: new Date(pass.startsAt.getTime() - s['pass.early_minutes'] * 60_000), validUntil });
