@@ -28,6 +28,8 @@ const env = z
     // When set, only requests that carry it are answered. The public web app adds it, so nobody can go around the web app.
     PROXY_SECRET: z.string().refine((s) => !s || s.length >= 32, 'must have at least 32 characters').default(''),
     RUN_JOBS: z.enum(['true', 'false']).default('true'),
+    // Optional virus scanner for uploads: tcp://host:3310 of a clamd server. Uploads are refused while it cannot answer.
+    CLAMAV_URL: z.string().regex(/^(tcp:\/\/[^/]+)?$/, 'must look like tcp://host:3310').default(''),
   })
   .refine((e) => !e.MONGODB_DB_NAME || e.MONGODB_DB_NAME === DATABASES[e.NODE_ENV], { path: ['MONGODB_DB_NAME'], message: 'does not belong to this NODE_ENV. Use GatePassesManagementSystem (production), ..._dev (development) or ..._test (test)' })
   .refine((e) => e.NODE_ENV !== 'production' || e.MONGODB_URI.startsWith('mongodb+srv:') || /[?&]tls=true/.test(e.MONGODB_URI), { path: ['MONGODB_URI'], message: 'must use TLS in production' })

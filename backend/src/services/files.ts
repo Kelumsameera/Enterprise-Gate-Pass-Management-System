@@ -4,9 +4,12 @@ import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, type ObjectId } from 'mongodb';
 import { database } from '../database/db.ts';
 import { invalid } from '../utils/errors.ts';
+import { scanUpload } from './scan.ts';
 
 export const files = new GridFSBucket(database, { bucketName: 'files' });
+/** Every stored file passes the virus scanner first, when one is configured. */
 export async function store(b: Buffer): Promise<ObjectId> {
+  await scanUpload(b);
   const up = files.openUploadStream('attachment');
   await pipeline([b], up);
   return up.id;

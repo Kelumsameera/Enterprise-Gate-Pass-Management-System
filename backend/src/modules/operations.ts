@@ -11,6 +11,7 @@ import { usersWith } from '../services/access.ts';
 import { audit, unsealed, verifyAudit } from '../services/audit.ts';
 import { emit, live, liveClients, subscribe } from '../services/events.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
+import { scannerConfigured } from '../services/scan.ts';
 import { googleConfigured } from '../services/google.ts';
 import { getLogo, getSettings, settingsSchema, settingsVersion } from '../services/settings.ts';
 import { AppError, conflict, forbidden, invalid, notFound } from '../utils/errors.ts';
@@ -210,7 +211,7 @@ route('GET /health', {
     const [stats, queuedEvents, failedDeliveries, waiting, failures] = await Promise.all([database.stats(), c.app_events.countDocuments({ processedAt: null }), c.notifications.countDocuments({ 'email.status': 'FAILED' }), unsealed(1000),
       c.notifications.find({ 'email.lastError': { $type: 'string' } }, { projection: { title: 1, email: 1 } }).sort({ createdAt: -1 }).limit(10).toArray()]);
     return { databaseBytes: stats.storageSize + stats.indexSize, queuedEvents, failedDeliveries, unsealedAudit: waiting.length, failures: failures.map(({ email, ...n }) => ({ ...row(n), ...email })),
-      databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(),
+      databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(), virusScanner: scannerConfigured(),
       deploymentMode: config.DEPLOYMENT_MODE, gateMovements: config.gateMovements };
   },
 });
