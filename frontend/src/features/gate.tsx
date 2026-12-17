@@ -139,7 +139,7 @@ function Scanner() {
             <Button type="submit" busy={busy}>{t('Verify')}</Button><Button icon="camera" variant={camera ? '' : 'primary'} onClick={() => { setCamera(!camera); setResult(null); }}>{camera ? t('Stop camera') : t('Use camera')}</Button>
           </form>}
           {camera && !!gateId && <Camera onCode={(c) => void verify({ code: c })} />}
-          {!!gateId && method !== 'QR' && <Lookup key={method} by={method} gateId={gateId} hidden={!!result} onPick={(passId) => void verify({ passId, lookup: method })} />}
+          {!!gateId && method !== 'QR' && <Lookup key={method} by={method} gateId={gateId} hidden={!!result} onSearch={() => setResult(null)} onPick={(passId) => void verify({ passId, lookup: method })} />}
         </div></Panel>
         {busy && <Panel><Empty><span className="spin" />{' '}{t('Verifying')}</Empty></Panel>}
         {result && (result.ok ? <Movement key={result.key} r={result} onScan={(c) => void verify({ code: c })} onRescan={() => (result.method === 'QR' ? clear() : void verify({ passId: result.pass.id, lookup: result.verificationMethod }))} onClose={clear} onDone={(m) => { toast(m); clear(); }} /> : <section className="panel" role="alert">
@@ -199,7 +199,7 @@ function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (c
     const scanned = /GPMS1:[A-Za-z0-9_-]{43}/.exec(el.value);
     if (scanned) onScan(scanned[0]);
   }}>
-    <div className={`verdict ${expired ? 'bad' : 'ok'}`} role="status"><Icon name={expired ? 'clock' : 'check'} size={34} /><div>{expired ? t('Verification expired') : <>{t('Verified')}: {entry ? t('Entry') : t('Exit')}</>}<small>{p.title}, {p.passNo}</small></div>
+    <div className={`verdict ${expired ? 'bad' : 'ok'}`} role="status"><Icon name={expired ? 'clock' : 'check'} size={34} /><div>{expired ? t('Verification expired') : <>{t('Movement Authorized')}: {entry ? t('Entry') : t('Exit')}</>}<small>{p.title}, {p.passNo}</small></div>
       <span className={`countdown num ${seconds <= 20 ? 'late' : ''}`} aria-live={seconds <= 20 ? 'polite' : 'off'} aria-label={t('{n} seconds left to confirm', { n: seconds })}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span></div>
     <div className="body stack">
       {expired ? <Alert tone="warn">{t('This verification timed out and nothing was recorded. Scan the pass again.')}</Alert> : <Alert tone="info">{t('Confirmation Required')}. {t('Check the person and the items, then record the movement.')}</Alert>}
@@ -230,10 +230,10 @@ function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (c
 /** The approval, shown apart from whether the person may pass now. */
 const approval = (p: any): [string, Tone] => p.notificationOnly ? [mark('Notification Only'), 'info'] : p.status.startsWith('PENDING') ? [mark('Pending Approval'), 'warn']
   : ({ REJECTED: [mark('Rejected'), 'bad'], EXPIRED: [mark('Expired'), 'bad'], REVOKED: [mark('Revoked'), 'bad'], CANCELLED: [mark('Cancelled'), 'bad'], COMPLETED: [mark('Already Completed'), ''] } as Record<string, [string, Tone]>)[p.status] ?? [mark('Approved'), 'ok'];
-function Lookup({ by, gateId, hidden, onPick }: { by: Method; gateId: number; hidden: boolean; onPick: (id: number) => void }) {
+function Lookup({ by, gateId, hidden, onPick, onSearch }: { by: Method; gateId: number; hidden: boolean; onPick: (id: number) => void; onSearch: () => void }) {
   const [q, setQ] = useState(''), [find, setFind] = useState('');
   const r = useData<any[]>(find ? `/gate/lookup?by=${by}&gateId=${gateId}&q=${encodeURIComponent(find)}` : null), searching = !!find && r.loading;
-  return <><form className="row find" onSubmit={(e) => { e.preventDefault(); setFind(q.trim()); r.reload(); }}>
+  return <><form className="row find" onSubmit={(e) => { e.preventDefault(); onSearch(); setFind(q.trim()); r.reload(); }}>
     <div className="grow"><Input label={t(METHODS.find(([k]) => k === by)![1])} required autoFocus autoComplete="off" maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} /></div><Button type="submit" variant="primary" icon="search" busy={searching}>{t('Find pass')}</Button></form>
     {r.error && <Alert>{r.error.message}</Alert>}
     {!hidden && r.data && find && !searching && !r.error && (r.data.length ? <div aria-live="polite" className="stack">{r.data.length > 1 && <Alert tone="info">{t('Multiple Matching Passes')}. {t('Choose the right one.')}</Alert>}
