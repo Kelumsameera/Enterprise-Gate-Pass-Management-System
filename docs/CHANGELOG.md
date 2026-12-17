@@ -1,5 +1,29 @@
 # Changes
 
+## V2 (branch `v2-upgrade`, not released)
+
+**Fixed**
+- Live monitor figures are counted by the database for every active pass. Before, they were counted from the first 500
+  only, so with more passes the overdue and "outside" numbers were too low. The list now has pages, search and
+  department, type, vehicle-ownership and side filters.
+- A security officer can no longer verify or record their own movement, or a guardroom record about themselves.
+
+**Security**
+- Administrators must use multi-factor sign-in in production and cannot turn it off.
+- Optional virus scanning of uploads with a ClamAV server (`CLAMAV_URL`). Uploads are refused while the scanner is down.
+
+**Gate screen**
+- A countdown shows how long a verification can still be confirmed, using the server's clock. At zero the button
+  changes to "Scan again". The screen goes from Verified to Confirmation Required to Recorded, and Recorded appears only
+  after the server has saved the movement.
+
+**Phones**
+- Employees get a bottom bar: Home, My Passes, New Pass, Notifications (with unread count) and Profile.
+
+**API**
+- `GET /gate/monitor` adds `counts` and `meta` and accepts filters and pages. `active` is now one page (50 by default).
+- `POST /gate/verify` adds `serverTime` and `seconds`.
+
 ## Eight-type upgrade, December 2026
 
 **New**

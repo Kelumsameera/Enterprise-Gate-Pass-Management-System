@@ -32,6 +32,7 @@ function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(() => localStorage.getItem('gpms-nav') === 'narrow');
   const pending = useData('/approvals?pageSize=1', ['passes']).meta?.total ?? 0;
+  const gateUser = can('gate.record'); // officers work at the gate screen, which has its own large controls
   const toggle = () => {
     if (window.matchMedia('(max-width: 860px)').matches) return setOpen(!open);
     localStorage.setItem('gpms-nav', narrow ? '' : 'narrow');
@@ -69,8 +70,9 @@ function AppShell({ children }: { children: ReactNode }) {
           <Account onSignOut={signOut} />
         </div>
       </header>
-      <main id="main" className="main" tabIndex={-1}><span className="sr">{settings.companyName}</span>{children}</main>
+      <main id="main" className={`main ${gateUser ? '' : 'with-tabs'}`} tabIndex={-1}><span className="sr">{settings.companyName}</span>{children}</main>
     </div>
+    {!gateUser && <BottomNav path={path} />}
   </div>;
 }
 
@@ -105,4 +107,14 @@ function Bell() {
       <NotificationList of={n} onOpen={() => setOpen(false)} />
       <footer><Link href="/notifications" onClick={() => setOpen(false)}>{t('See all notifications')}</Link><ClearNotifications of={n} /></footer></div>}
   </div>;
+}
+
+/** Phones: the five things an employee does most, always one tap away. Hidden on wider screens by CSS. */
+function BottomNav({ path }: { path: string }) {
+  const n = useData<any[]>('/notifications?pageSize=1', ['notifications']), unread = n.meta?.unread ?? 0;
+  const items: [string, string, IconName, boolean][] = [['/', mark('Home'), 'home', path === '/'], ['/passes', mark('My Passes'), 'pass', path === '/passes' || (path.startsWith('/passes/') && path !== '/passes/new')],
+    ['/passes/new', mark('New Pass'), 'plus', path === '/passes/new'], ['/notifications', mark('Notifications'), 'bell', path.startsWith('/notifications')], ['/profile', mark('Profile'), 'user', path.startsWith('/profile')]];
+  return <nav className="tabbar" aria-label={t('Quick links')}>{items.map(([href, label, icon, on]) => <Link key={href} href={href} aria-current={on ? 'page' : undefined} className={href === '/passes/new' ? 'new' : ''}>
+    <span className="tab-icon"><Icon name={icon} size={22} />{href === '/notifications' && unread > 0 && <span className="dot" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</span>
+    <span>{t(label)}{href === '/notifications' && unread > 0 && <span className="sr">, {t('{unread} unread', { unread })}</span>}</span></Link>)}</nav>;
 }
