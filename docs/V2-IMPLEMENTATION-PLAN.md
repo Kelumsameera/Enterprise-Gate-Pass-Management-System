@@ -19,7 +19,7 @@ Status key: ✅ done and tested on this branch · 🟡 partly done · ⬜ not st
 | Officers cannot record their own movement | ✅ | `SELF_MOVEMENT`; guardroom too. |
 | Mandatory MFA for privileged admins | ✅ | Production always; admins cannot switch it off. Company announcement needed. |
 | Upload malware-scan integration point | ✅ | `CLAMAV_URL`; fail closed. Quarantine bucket ⬜. |
-| Shared (distributed) limits for gate verify/lookup | ⬜ | Use `sharedLimit` or proxy limiter; measure DB cost first. |
+| Shared (distributed) limits for gate verify/lookup | ✅ | `sharedLimit` (DB-backed, TTL) for `verify:` and `lookup:`; one counter for all servers. |
 | Cookie/CSP/CSRF/session review | ✅ (review) | No change needed; documented in audit. |
 | Secret management and key rotation doc | 🟡 | `docs/security.md` covers secrets; add `APP_KEY` rotation procedure (re-encrypt MFA secrets and QR payloads) ⬜. |
 
@@ -30,18 +30,30 @@ Status key: ✅ done and tested on this branch · 🟡 partly done · ⬜ not st
 | Existing: navy/teal theme, dark mode, collapsible sidebar, drawer, breadcrumbs, unread counts, skeleton/empty states, Sinhala font | ✅ (pre-existing) |
 | Searchable nav, toasts audit, keyboard map, contrast pass at 360/390/430 px | ⬜ |
 
-## Phase 4 — Workflows ⬜
+## Phase 4 — Workflows 🟡
+Done: duplicate-as-draft (`POST /passes/:id/duplicate`, all checks run again, requester only); `clientKey` on create
+(unique per requester, also under simultaneous requests); the form treats a 409 on a resent submit as done when the pass is no longer a draft; unsaved-changes warning on the form.
+Still ⬜: the rest of this paragraph. Bulk approval does not exist in the system, so there is nothing to block.
+
 Employee "next action" dashboard; short vs multi-step forms; server autosave drafts (`PUT /passes/:id` on debounce with
 version check); templates and duplicate-as-draft (`POST /passes/:id/duplicate`); upload progress/retry; idempotency key
 on submit (`Idempotency-Key` header stored on the pass); route preview (`GET /workflows/preview`); approval inbox filters,
 SLA countdown, drawer, return-for-correction status (`RETURNED` → editable draft, history kept); reminders/escalation in
 `jobs/`; block bulk approval of high-risk types. Supporting documents stay optional.
 
-## Phase 5 — Security kiosk ⬜
+## Phase 5 — Security kiosk 🟡
+Done: **Full screen** button (menus hidden, 52 px controls, Esc leaves) and **Connected / No connection** indicator from
+the live stream and `navigator.onLine`. Still ⬜: direction indicator, on-site test on the real kiosk hardware.
+
 Full-screen `/gate?kiosk=1` layout, continuous scan (already: scanner keys go to the scan field, camera re-arms),
 connectivity indicator from the live stream, larger touch targets, direction indicator, state colours/sounds (exist).
 
-## Phase 6 — Notifications, reports, administration ⬜
+## Phase 6 — Notifications, reports, administration 🟡
+Done: categories, unread filter and search on `/notifications`; settings export without secrets / import with full
+checks, version check and reason / change history; health shows last checked backup (warns after 26 h) and the audit
+chain result (checked daily by a job, or on demand). Still ⬜: web push (needs VAPID keys), saved report filters,
+approval turnaround and incident reports.
+
 Categories and search on `/notifications`, web push (optional, needs VAPID keys from the company), saved report filters,
 approval turnaround and incident reports, settings change history and export without secrets, health page with backup
 and audit-integrity status.

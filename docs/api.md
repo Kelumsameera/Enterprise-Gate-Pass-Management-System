@@ -49,7 +49,7 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | GET | `/auth/google/callback` | Google sends the browser back here | public | ?state, ?code |
 | POST | `/auth/google/code` | Second step after Google, for accounts with multi-factor sign-in | public | **code** |
 | GET | `/auth/register` | The Google account waiting to be registered in this browser | public |  |
-| POST | `/auth/register` | Ask for an account. HR or an administrator decides | public | **employeeNo**, **fullName**, **phone**, password, google |
+| POST | `/auth/register` | Ask for an account. HR or an administrator decides | public | **employeeNo**, **fullName**, **phone**, password, email, google |
 
 ## branding
 
@@ -107,7 +107,7 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | POST | `/gate/verify` | Verify a QR code or a looked-up pass. Records nothing. | gate.record | **gateId**, code, passId, lookup |
 | POST | `/gate/movements` | Confirm the physical movement for a verification. Safe to repeat. | gate.record | **verificationId**, identityChecked, note, badgeNo, badgeReturned, reading, photoId, items |
 | GET | `/gate/lookup` | Find the passes of one employee, vehicle, reference or visitor. Reads only and grants nothing. | gate.record | ?by, ?q, ?gateId |
-| GET | `/gate/monitor` | Live gate state: who and what is outside or inside, overdue returns, recent movements | gate.record or gate.monitor | ?gateId, departmentId, type, ownership, side, overdue, q, page, pageSize |
+| GET | `/gate/monitor` | Live gate state: who and what is outside or inside, overdue returns, recent movements | gate.record or gate.monitor | ?gateId, ?departmentId, ?type, ?ownership, ?side, ?overdue, ?q, ?page, ?pageSize |
 | GET | `/gate/shift-summary` | Movements and refusals recorded by me over a period | gate.record | ?hours |
 
 ## gates
@@ -162,7 +162,7 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 
 | Method | Path | Purpose | Access | Input |
 |---|---|---|---|---|
-| GET | `/notifications` | My notifications with unread count | signed in | ?page, ?pageSize, ?q |
+| GET | `/notifications` | My notifications with unread count. Filter by category, unread, or words in the title or text | signed in | ?page, ?pageSize, ?q, ?category, ?unread |
 | POST | `/notifications/read` | Mark some or all notifications as read | signed in | ids |
 | POST | `/notifications/clear` | Empty my notification list up to a moment. The records stay for reports and retention | signed in | **until** |
 | GET | `/notifications/preferences` | My email preferences | signed in |  |
@@ -184,10 +184,11 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | POST | `/passes/{id}/meter-correction` | Correct a recorded meter reading. The original value and the reason are kept. | vehicle.correct | **which**, **reading**, **reason** |
 | POST | `/passes/{id}/odometer-reset` | Record that the odometer was replaced or rolled over during this journey | vehicle.correct | **before**, **after**, **reason** |
 | GET | `/passes` | Search gate passes visible to me | signed in | ?page, ?pageSize, ?q, ?mine, ?type, ?status, ?departmentId, ?employeeId, ?from, ?to, ?sort |
-| POST | `/passes` | Create a draft gate pass | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor | JSON |
+| POST | `/passes` | Create a draft gate pass. Sent again with the same clientKey, it returns the first draft. | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor | JSON |
 | GET | `/passes/{id}` | Gate pass details | signed in |  |
 | PUT | `/passes/{id}` | Edit a draft | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor | JSON |
 | GET | `/passes/{id}/earlier` | Earlier passes of the same person, for the people who decide | approval.decide or pass.view.all |  |
+| POST | `/passes/{id}/duplicate` | Copy one of my passes into a new draft. Everything is checked again as for a new request. | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor |  |
 | POST | `/passes/{id}/submit` | Submit a draft for approval | signed in |  |
 | POST | `/passes/{id}/cancel` | Cancel my request or unused pass | signed in | reason |
 | POST | `/passes/{id}/revoke` | Revoke an issued or active pass | pass.revoke | **reason** |
@@ -227,8 +228,8 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | Method | Path | Purpose | Access | Input |
 |---|---|---|---|---|
 | GET | `/reasons` | Pass reasons | signed in |  |
-| POST | `/reasons` | Add a pass reason | workflow.manage | **name**, nameSi, **returnRequired**, **attachmentRequired**, **isActive**, **passType** |
-| PUT | `/reasons/{id}` | Update a pass reason | workflow.manage | **name**, nameSi, **returnRequired**, **attachmentRequired**, **isActive** |
+| POST | `/reasons` | Add a pass reason | workflow.manage | **name**, nameSi, **returnRequired**, attachmentRequired, **isActive**, **passType** |
+| PUT | `/reasons/{id}` | Update a pass reason | workflow.manage | **name**, nameSi, **returnRequired**, attachmentRequired, **isActive** |
 
 ## registrations
 
@@ -267,6 +268,9 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 |---|---|---|---|---|
 | GET | `/settings` | System settings | settings.manage |  |
 | PUT | `/settings` | Update system settings | settings.manage | **version**, reason, **values** |
+| GET | `/settings/export` | All settings as a file for another server. Contains no secrets | settings.manage |  |
+| POST | `/settings/import` | Apply an exported settings file. Every value is checked as if typed in; unknown keys are refused | settings.manage | **version**, **reason**, **file** |
+| GET | `/settings/history` | Who changed which settings, when and why | settings.manage | ?page, ?pageSize, ?q |
 | POST | `/settings/test-email` | Send a test email to my own address | settings.manage |  |
 
 ## users

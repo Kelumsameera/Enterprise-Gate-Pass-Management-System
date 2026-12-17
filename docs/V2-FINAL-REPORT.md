@@ -23,12 +23,17 @@ Full list with severity in [V2-AUDIT-REPORT.md](V2-AUDIT-REPORT.md). The two cri
 | Admin MFA | Always required in production for administrative permissions; cannot be turned off while required. | `middleware/route.ts`, `modules/auth.ts` |
 | Upload scanning | Optional ClamAV (`CLAMAV_URL=tcp://host:3310`), fail closed; status in `GET /health`. | `services/scan.ts`, `services/files.ts`, `config/config.ts`, `modules/operations.ts` |
 | Phones | Employee tab bar Home / My Passes / New Pass / Notifications (unread) / Profile on ≤640 px; not shown to gate officers; safe-area aware; no horizontal overflow at 360 px. | `components/shell.tsx`, `globals.css` |
-| Sinhala | 19 new texts translated; `npm run i18n:check` clean. | `shared/si.json` |
+| Requests | `POST /passes/:id/duplicate` (requester only, every check run again, new number, start in 10 min, same length); `clientKey` on create, unique per requester with a partial index, also safe when two copies arrive at once; a submit whose answer was lost: the form sees the 409 and checks the pass instead of showing an error (API unchanged: a second submit is still 409); unsaved-changes warning on the form. | `modules/passes.ts`, `database/migrate.ts`, `features/pass-form.tsx`, `features/passes.tsx` |
+| Gate kiosk | **Full screen** (menus hidden, 52 px controls, Esc leaves); **Connected / No connection** from the live stream and `navigator.onLine`, red with the instruction to follow the emergency procedure. Verify and lookup limits now database-backed (`sharedLimit`). | `features/gate.tsx`, `providers/session.tsx`, `globals.css`, `workflows/movements.ts` |
+| Notifications | Categories (requests and approvals, returns, gate, security), unread filter, search over title and text in both languages. | `shared/domain.ts`, `modules/operations.ts`, `features/settings.tsx` |
+| Settings | Export without secrets (logo left out), import with the same checks as typing, a version check and a reason, change history. | `modules/operations.ts`, `features/settings.tsx` |
+| Health | Last checked backup (written by `npm run db:backup` after its own check; warning after 26 h); audit chain result, checked daily by one server (lease) and by **Check**; virus scanner status. | `services/audit.ts`, `jobs/jobs.ts`, `database/backup.ts`, `modules/operations.ts` |
+| Sinhala | 19 + 33 new texts translated; manuals (EN and SI) describe the countdown, Recorded/Next scan, own-pass rule, connection sign and full screen; `npm run i18n:check` clean. | `shared/si.json` |
 | Docs | Audit, plan, this report, changelog, API table, benchmark script, screenshots. | `docs/`, `scripts/bench-monitor.mjs` |
 
 ## 3. Migrations and compatibility
 
-No data migration. No collection, field or index was changed. `GET /gate/monitor` returns the same fields plus
+No data migration. Added: optional `clientKey` on new passes with a partial unique index `{requesterId, clientKey}` (only where `clientKey` is a string, so old passes are untouched), and collection `system_status` (two documents: `backup`, `audit`; not copied by backups). **On deploy:** run `npm run db:init` (builds the index, creates the collection), then `npm run db:role` and apply its privileges to the Atlas role `gpmsApplication` (`atlas customDbRoles update`); without the new right the health page and the daily audit check get *not authorized*. Earlier changes: no collection, field or index changed. `GET /gate/monitor` returns the same fields plus
 `counts` and `meta`; `active` is now one page. `POST /gate/verify` adds `serverTime` and `seconds`. New optional env var
 `CLAMAV_URL` (empty = no scanning, as before).
 
@@ -46,12 +51,13 @@ No data migration. No collection, field or index was changed. `GET /gate/monitor
 |---|---|
 | `npm run typecheck` | exit 0 |
 | `npm run lint` | exit 0 |
-| `npm run i18n:check` | 1489 texts, 0 missing, 0 placeholder mismatches (2 old unused entries) |
-| `npm test` (backend, local MongoDB replica set) | Final run: **101 tests, 97 pass, 0 fail, 4 skipped** (the 4 PostgreSQL-import tests skip because PostgreSQL is not running here). An earlier run failed 3 visitor/guardroom tests because the first own-movement rule also counted the requester; the rule was narrowed to the person who passes the gate and a test for walk-in visitors was added. |
-| `backend/tests/v2.test.ts` | 6/6: monitor with 620+ active passes (counts, paging without overlap, overdue filter, search, department), expiry → 410 with nothing recorded, repeated confirm → one movement, own-pass refusal (verify, lookup, confirm, guardroom) and walk-in visitor still allowed, admin cannot disable MFA, ClamAV clean/infected/down |
+| `npm run i18n:check` | 1522 texts, 0 missing, 0 placeholder mismatches (2 old unused entries) |
+| `npm test` (backend, local MongoDB replica set, restricted app role) | Second pass: **106 tests, 102 pass, 0 fail, 4 skipped** (PostgreSQL import tests; PostgreSQL not running). First run of the second pass failed 2: `workflow.test.ts` expects a second simultaneous submit to get 409 (my repeat-safe submit had changed that, so it was reverted and the form handles the 409 instead; assertion untouched), and `backup.test.ts` (the backup writes its status after its snapshot; `system_status` is now in the backup skip list like `leases`, and the test's mirrored skip list was updated to match). First pass: 101/97/0/4. |
+| `backend/tests/v2.test.ts` | 11/11: the 6 first-pass tests plus draft `clientKey` (sequential and simultaneous, per requester), duplicate-as-draft (requester only, new number, future start, same length, no approvals copied, inactive reason refused), notification category/unread/search filters, settings export without secrets / import with unknown-key refusal and version conflict / history, health backup and audit status |
 | `npm run build` | exit 0 |
-| `npx playwright test --project=chrome --project=android-phone` | **72 passed** (8.1 min), see §5a |
+| `npx playwright test --project=chrome --project=android-phone` | First pass **72 passed** (8.1 min); after the second pass again **72 passed** (9.9 min), see §5a |
 | Browser review (built-in browser, local dev DB) | Gate: countdown 1:59 → expired state at 0:00 → Scan again → Record Exit → Recorded; monitor in Sinhala with correct counts; employee tab bar in Sinhala at 390 px; 360 px no page overflow. Screenshots in `docs/screenshots/v2/`. |
+| Browser review, second pass (local dev DB, Sinhala) | Gate: green Connected sign; Full screen hides the menus and enlarges the controls; a simulated connection loss shows the red warning. Notifications: category tabs, search and unread filter. Settings: export/import/history panel. Health: database, scanner, backup and audit rows; the 26-hour backup warning shows because the dev database has no backup. |
 
 Note on the first baseline run: the hybrid multi-server test timed out once while files were being edited during the
 run; run alone afterwards it passed 4/4.
@@ -76,25 +82,33 @@ added until measured on a production-sized copy.
 ## 7. Screenshots
 
 `docs/screenshots/v2/gate-verified-countdown.jpg`, `gate-verification-expired.jpg`, `gate-recorded.jpg`,
-`monitor-sinhala.jpg`, `employee-phone-tabbar-sinhala.jpg`.
+`monitor-sinhala.jpg`, `employee-phone-tabbar-sinhala.jpg`, `gate-kiosk-offline-sinhala.jpg`,
+`notifications-categories-sinhala.jpg`, `settings-transfer-sinhala.jpg`, `health-backup-audit-sinhala.jpg`.
 
-## 8. Not done in this pass (remaining V2 scope)
+**Found by the new health check (dev database only):** the audit chain of the local dev database fails at record 1
+(0 records checked). Its first record is dated 2026-12-03 and `.env` was last changed on 2026-12-05, so the most likely
+cause is an `APP_KEY` change after those records were sealed. The tamper tests pass with a matching key. This is not
+proven, and nothing was changed to hide it. A production database whose `APP_KEY` was ever changed would show the same
+result, so check production once before relying on this alert.
 
-Everything in [V2-IMPLEMENTATION-PLAN.md](V2-IMPLEMENTATION-PLAN.md) marked ⬜, in particular: server autosave drafts,
-templates, duplicate-as-draft, submission idempotency key, route preview, approval inbox SLA/drawer/return-for-correction/
-escalation and the bulk-approval guard; full-screen kiosk mode and connectivity indicator; notification categories,
-search and web push; new reports and saved filters; settings history/import/export; distributed limits for gate
-verify/lookup; upload quarantine bucket; `APP_KEY` rotation procedure; typed DTOs and component splits; English and
-Sinhala manual updates for the new gate states (manual wording "Movement Authorized" kept, so the manuals stay correct
-but do not yet describe the countdown); browser review of every page per role; firefox/webkit/edge/tablet E2E runs;
-CI fixes (CI history not readable without `gh auth`).
+## 8. Not done (remaining V2 scope)
+
+Done in the second pass: duplicate-as-draft, draft `clientKey`, kiosk full screen and connection sign, notification
+categories/search, settings export/import/history, health backup/audit status, database-backed gate limits, EN/SI
+manual text for the gate screen. Bulk approval does not exist in the system, so there is nothing to block.
+
+Still open: server autosave of drafts and saved templates; approval route preview; approval inbox SLA countdown,
+drawer, return-for-correction and escalation; employee next-action dashboard; web push (needs VAPID keys); saved
+report filters, approval turnaround and incident reports; upload quarantine bucket; `APP_KEY` rotation procedure;
+typed DTOs and component splits; the monitor index candidate; browser review of every page per role; Firefox, WebKit,
+Edge and tablet E2E runs; CI history (needs `gh auth`).
 
 ## 9. Company approvals and hardware tests still needed
 
 1. Announce mandatory admin MFA before deploying.
 2. ClamAV host (or written acceptance of no scanning).
-3. Lockfile decision: `package-lock.json` is deleted in the working tree and `package-lockwb.json` is untracked; CI's
-   `npm ci` needs a committed lockfile. Not changed by this work.
+3. Lockfile: `package-lock.json` is present again in the working tree; `package-lockwb.json` is untracked and was not
+   touched. Decide whether it should be deleted or kept.
 4. `gh auth login` so CI failures can be read; recommended branch protection on `main` (require CI, one review, no
    force-push) — not changed.
 5. On-site tests with the real handheld scanners, gate camera, kiosk screen and network loss (see

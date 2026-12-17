@@ -17,12 +17,33 @@
   changes to "Scan again". The screen goes from Verified to Confirmation Required to Recorded, and Recorded appears only
   after the server has saved the movement.
 
+**Requests**
+- **Duplicate as draft** copies one of your passes into a new draft that starts soon and lasts as long as the original.
+  Everything is checked again, as for a new request.
+- Saving the same new request twice (double tap, lost answer) makes one draft. If the answer to Submit is lost, the
+  form checks the pass instead of showing an error. The form warns before you leave it with unsaved answers.
+
+**Gate screen (kiosk)**
+- **Full screen** for gate PCs and tablets, and a **Connected / No connection** sign. With no connection the screen
+  says not to let anyone pass and to follow the emergency procedure.
+- Verify and lookup limits are counted in the database, so they hold across all servers.
+
+**Notifications and administration**
+- Notifications have categories (requests and approvals, returns, gate, security), an unread filter and search.
+- Settings can be exported to a file without secrets and imported on another server, with a reason. Every change is
+  listed with who made it and why.
+- System health shows the last checked backup and the result of the daily audit chain check.
+
 **Phones**
 - Employees get a bottom bar: Home, My Passes, New Pass, Notifications (with unread count) and Profile.
 
 **API**
 - `GET /gate/monitor` adds `counts` and `meta` and accepts filters and pages. `active` is now one page (50 by default).
 - `POST /gate/verify` adds `serverTime` and `seconds`.
+- New: `POST /passes/:id/duplicate`, `GET /settings/export`, `POST /settings/import`, `GET /settings/history`.
+  `POST /passes` accepts `clientKey`; `GET /notifications` accepts `category`, `unread` and `q`; `GET /health` adds
+  `lastBackupAt`, `backupLate`, `auditCheck`, `virusScanner`.
+- New collection `system_status`. On deploy run `npm run db:init`, then update the Atlas role `gpmsApplication` with the privileges `npm run db:role` prints.
 
 ## Eight-type upgrade, December 2026
 

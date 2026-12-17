@@ -110,6 +110,10 @@ Open **Approvals**, read the request, then choose **Approve** or **Reject**. A r
 
 Open **Scan and verify** and scan the code. Read the result before anyone moves: green means authorized, red means not. Check the person, vehicle and goods, then record the exit or entry.
 
+A clock under the result counts down the two minutes the check stays valid. When it reaches 0:00 nothing can be recorded: choose **Scan again**. After **Record Exit** or **Record Entry** the screen shows **Recorded**; choose **Next scan** for the next person. You cannot record your own pass; another officer must do it.
+
+At the top, **Connected** shows the screen has a live link to the server. If it turns red, do not let anyone pass on this screen; follow the emergency gate procedure. **Full screen** hides the menus and makes the buttons larger for a gate PC or tablet; press Esc or **Leave full screen** to go back.
+
 ![The officer's screen after a scan](images/en-gate.webp)
 
 ## Notifications
