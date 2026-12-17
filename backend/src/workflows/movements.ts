@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from '../config/config.ts';
 import { c, db, nextId, row, tx, type Tx } from '../database/db.ts';
 import { can, route } from '../middleware/route.ts';
-import { limit } from '../middleware/rate-limit.ts';
+import { sharedLimit } from '../middleware/rate-limit.ts';
 import type { User } from '../middleware/session.ts';
 import { isOverdue, passDetail } from '../modules/passes.ts';
 import { audit } from '../services/audit.ts';
@@ -80,7 +80,7 @@ route('POST /gate/verify', {
   body: z.object({ gateId: z.number().int(), code: z.string().trim().max(200).optional(), passId: z.number().int().optional(), lookup: z.enum(LOOKUPS).optional() })
     .refine((b) => !!b.code !== !!b.passId, { path: ['code'], message: 'Scan a code or choose a pass' }),
   handler: async ({ body, user, requestId, ip }) => {
-    limit('verify:' + user.id, 120, 60);
+    await sharedLimit('verify:' + user.id, 120, 60); // counted in the database: the same for every server the officer reaches
     const method = body.code ? 'QR' : 'MANUAL', verificationMethod = body.code ? 'QR' : body.lookup ?? 'PASS_REFERENCE';
     if (method === 'MANUAL' && !getSettings()['gate.allow_manual_lookup']) throw forbidden('Manual lookup is turned off. Scan the QR code.');
     const qrHash = body.code ? sha256(body.code.replace(/^GPMS1:/, '')) : null;
@@ -185,7 +185,7 @@ route('GET /gate/lookup', {
   summary: 'Find the passes of one employee, vehicle, reference or visitor. Reads only and grants nothing.', perm: 'gate.record',
   query: z.object({ by: z.enum(LOOKUPS), q: z.string().trim().min(1, 'Enter a number').max(60), gateId: z.coerce.number().int() }),
   handler: async ({ query: q, user, requestId, ip }) => {
-    limit('lookup:' + user.id, 60, 60);
+    await sharedLimit('lookup:' + user.id, 60, 60);
     if (!getSettings()['gate.allow_manual_lookup']) throw forbidden('Manual lookup is turned off. Scan the QR code.');
     const gate = await officerGate(db, user, q.gateId), value = q.q.replace(/\s+/g, ' '), key = vehicleKey(value);
     if (q.by === 'VISITOR_NAME' && value.length < 3) throw invalid('Enter at least 3 characters', [{ field: 'q', message: 'Enter at least 3 characters' }]);
