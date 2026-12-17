@@ -496,3 +496,15 @@ input[type='color'].input { padding: 3px; width: 90px; }
   .main.with-tabs { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 @media print { .tabbar { display: none !important; } }
+
+/* Gate connectivity and kiosk mode (V2). */
+.conn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.conn.ok { background: var(--ok-bg); color: var(--ok); }
+.conn.bad { background: #b42318; color: #fff; white-space: normal; max-width: 420px; }
+.conn-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+body.kiosk .side, body.kiosk .top, body.kiosk .scrim, body.kiosk .tabbar { display: none !important; }
+body.kiosk .shell { grid-template-columns: minmax(0, 1fr); }
+body.kiosk .main { max-width: none; padding: 16px 20px; }
+body.kiosk .btn { min-height: 52px; padding: 8px 20px; font-size: 17px; }
+body.kiosk .input, body.kiosk select { min-height: 52px; font-size: 18px; }
+body.kiosk .verdict { font-size: 28px; padding: 20px; } body.kiosk .verdict small { font-size: 18px; }

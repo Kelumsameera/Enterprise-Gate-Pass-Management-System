@@ -51,11 +51,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     let es: EventSource, timer: ReturnType<typeof setTimeout>;
     const send = (topic: string) => window.dispatchEvent(new CustomEvent('gpms-live', { detail: topic }));
+    // The gate screen shows this: without a live link to the server nothing on screen may be trusted as current.
+    const connected = (on: boolean) => { (window as any).gpmsConnected = on; window.dispatchEvent(new CustomEvent('gpms-connection', { detail: on })); };
     const open = (first: boolean) => {
       es = new EventSource('/api/v1/events');
-      es.addEventListener('ready', () => { if (!first) send('all'); first = false; });
+      es.addEventListener('ready', () => { if (!first) send('all'); first = false; connected(true); });
       es.onmessage = (e) => send(JSON.parse(e.data).topic);
-      es.onerror = () => { if (es.readyState === EventSource.CLOSED) timer = setTimeout(() => { void refresh(); open(false); }, 5000); };
+      es.onerror = () => { connected(false); if (es.readyState === EventSource.CLOSED) timer = setTimeout(() => { void refresh(); open(false); }, 5000); };
     };
     open(true);
     return () => { clearTimeout(timer); es.close(); };

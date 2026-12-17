@@ -92,6 +92,38 @@ function useScannerKeys(input: { current: HTMLInputElement | null }) {
   }, [input]);
 }
 
+/** Live link to the server, from the event stream and the browser's own network state. */
+export function useConnected() {
+  const [on, setOn] = useState(() => typeof window === 'undefined' || ((window as any).gpmsConnected ?? navigator.onLine));
+  useEffect(() => {
+    const live = (e: Event) => setOn((e as CustomEvent<boolean>).detail && navigator.onLine), net = () => setOn(navigator.onLine && (window as any).gpmsConnected !== false);
+    window.addEventListener('gpms-connection', live); window.addEventListener('online', net); window.addEventListener('offline', net);
+    return () => { window.removeEventListener('gpms-connection', live); window.removeEventListener('online', net); window.removeEventListener('offline', net); };
+  }, []);
+  return on;
+}
+function Connection() {
+  const on = useConnected();
+  return on ? <span className="conn ok" role="status"><span className="conn-dot" />{t('Connected')}</span>
+    : <span className="conn bad" role="alert"><span className="conn-dot" />{t('No connection. Do not allow passage on this screen; follow the emergency procedure.')}</span>;
+}
+/** Full screen for a gate PC or tablet: no menus, larger controls. Escape or the button leaves it. */
+function useKiosk() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    document.body.classList.toggle('kiosk', on);
+    const left = () => { if (!document.fullscreenElement) setOn(false); };
+    document.addEventListener('fullscreenchange', left);
+    return () => { document.removeEventListener('fullscreenchange', left); document.body.classList.remove('kiosk'); };
+  }, [on]);
+  const toggle = () => {
+    if (on) { if (document.fullscreenElement) void document.exitFullscreen(); setOn(false); return; }
+    setOn(true);
+    document.documentElement.requestFullscreen?.().catch(() => {}); // the layout still changes where full screen is not allowed
+  };
+  return [on, toggle] as const;
+}
+
 /** A server outside the factory can show gate activity but never record it. */
 export function GateScan() {
   const { settings } = useSession();
@@ -113,6 +145,7 @@ function Scanner() {
   const [sound, setSound] = useState(() => localStorage.getItem('gpms-sound') !== 'off');
   const input = useRef<HTMLInputElement>(null), lock = useRef(false);
   useScannerKeys(input);
+  const [kiosk, toggleKiosk] = useKiosk();
 
   const verify = async (body: { code: string } | { passId: number; lookup: Method }) => {
     if (lock.current || !gateId) return;
@@ -127,7 +160,7 @@ function Scanner() {
   const clear = () => { setResult(null); setTimeout(() => input.current?.focus()); };
   const choose = (m: Method) => { setMethod(m); setCamera(false); setResult(null); };
 
-  return <><PageHead title={t('Scan and verify')}>{settings.modules.TEMPORARY_GUARDROOM && can('pass.create.temporary_guardroom') && <LinkButton href="/passes/new?type=TEMPORARY_GUARDROOM" icon="booth">{t('Guardroom record')}</LinkButton>}<Button onClick={() => setSummary(true)}>{t('Shift summary')}</Button><Button icon="alert" onClick={() => setIncident('')}>{t('Report incident')}</Button></PageHead>
+  return <><PageHead title={t('Scan and verify')}><Connection /><Button icon="scan" onClick={toggleKiosk}>{kiosk ? t('Leave full screen') : t('Full screen')}</Button>{settings.modules.TEMPORARY_GUARDROOM && can('pass.create.temporary_guardroom') && <LinkButton href="/passes/new?type=TEMPORARY_GUARDROOM" icon="booth">{t('Guardroom record')}</LinkButton>}<Button onClick={() => setSummary(true)}>{t('Shift summary')}</Button><Button icon="alert" onClick={() => setIncident('')}>{t('Report incident')}</Button></PageHead>
     <Loaded of={gates}>{!mine.length ? <Empty>{t('You are not assigned to an active gate. Ask an administrator.')}</Empty> : <div className="split">
       <div className="stack">
         <Panel><div className="body stack">
