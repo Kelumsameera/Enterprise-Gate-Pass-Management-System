@@ -107,7 +107,7 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | POST | `/gate/verify` | Verify a QR code or a looked-up pass. Records nothing. | gate.record | **gateId**, code, passId, lookup |
 | POST | `/gate/movements` | Confirm the physical movement for a verification. Safe to repeat. | gate.record | **verificationId**, identityChecked, note, badgeNo, badgeReturned, reading, photoId, items |
 | GET | `/gate/lookup` | Find the passes of one employee, vehicle, reference or visitor. Reads only and grants nothing. | gate.record | ?by, ?q, ?gateId |
-| GET | `/gate/monitor` | Live gate state: who and what is outside or inside, overdue returns, recent movements | gate.record or gate.monitor | ?gateId |
+| GET | `/gate/monitor` | Live gate state: who and what is outside or inside, overdue returns, recent movements | gate.record or gate.monitor | ?gateId, departmentId, type, ownership, side, overdue, q, page, pageSize |
 | GET | `/gate/shift-summary` | Movements and refusals recorded by me over a period | gate.record | ?hours |
 
 ## gates

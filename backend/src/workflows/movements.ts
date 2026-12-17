@@ -1,7 +1,7 @@
 // Gate verification and movement recording. Verification never changes a pass;
 // a movement needs a fresh, single-use verification made by the same officer at the same gate.
 import { z } from 'zod';
-import { opposite, PENDING_STATUSES, vehicleKey, workflowMode, type Direction } from '../../../shared/domain.ts';
+import { opposite, PASS_TYPES, PENDING_STATUSES, vehicleKey, workflowMode, type Direction } from '../../../shared/domain.ts';
 import { randomUUID } from 'node:crypto';
 import { config } from '../config/config.ts';
 import { c, db, nextId, row, tx, type Tx } from '../database/db.ts';
@@ -16,7 +16,7 @@ import { getSettings } from '../services/settings.ts';
 import { sha256 } from '../utils/crypto.ts';
 import { AppError, conflict, forbidden, invalid, notFound } from '../utils/errors.ts';
 import { lang, tr } from '../utils/language.ts';
-import { clock, contains, day, join, today } from '../utils/query.ts';
+import { and, clock, contains, day, join, today } from '../utils/query.ts';
 import { eventInfo, holders, lockPass, setStatus, type Pass } from './lifecycle.ts';
 import { awaitsCompletion, endJourney, reading, readingFor, startJourney } from './vehicles.ts';
 
@@ -59,8 +59,15 @@ function nextMovement(p: Pass, gate: any): { refuse: [string, string] } | { dire
   return { direction, sequenceNo: p.movementCount + 1 };
 }
 
+/** True when the officer is the person who passes the gate on this pass: its holder, the person responsible for it (driver, carrier)
+ * or the subject of a guardroom record. Nobody guards their own movement. Asking for a pass is not enough: officers register walk-in visitors. */
+export const ownPass = (p: { employee?: { employeeId: number } | null; responsibleEmployeeId?: number | null; recordedEmployeeId?: number | null }, officer: Pick<User, 'employeeId'>) =>
+  !!officer.employeeId && [p.employee?.employeeId, p.responsibleEmployeeId, p.recordedEmployeeId].includes(officer.employeeId);
+const SELF: [string, string] = ['SELF_MOVEMENT', 'This is your own pass. Another officer must record your movement.'];
+
 /** The same decision for QR codes and for passes found by a number. */
-async function decide(t: Tx, p: Pass, gate: any) {
+async function decide(t: Tx, p: Pass, gate: any, officer: User) {
+  if (ownPass(p as any, officer)) return { refuse: SELF };
   const next = nextMovement(p, gate);
   // Someone who left the company keeps the right to come back in, not to go out on an old pass.
   if (!('refuse' in next) && p.employee && next.direction === 'OUT' && next.sequenceNo === 1 && !(await c.employees.findOne({ _id: p.employee.employeeId, status: 'ACTIVE' }, t.o)))
@@ -85,7 +92,7 @@ route('POST /gate/verify', {
     if (!p) return refuse(['UNKNOWN', qrHash ? 'This QR code is not a valid gate pass.' : 'Gate pass not found.']);
     // A replaced code is refused, but the code of a closed pass reports why that pass closed.
     if (qrHash && ['ISSUED', 'ACTIVE'].includes(p.status) && p.qr.find((k: any) => k.hash === qrHash).revokedAt) return refuse(['CODE_REPLACED', 'This QR code was replaced by a newer one.']);
-    const next = await decide(db, p as Pass, gate);
+    const next = await decide(db, p as Pass, gate, user);
     if ('refuse' in next) return refuse(next.refuse, { passNo: p.passNo, passId: p._id, status: p.status });
 
     const v = { _id: randomUUID(), passId: p._id, gateId: gate._id, officerId: user.id, method, verificationMethod, qrHash, sequenceNo: next.sequenceNo, createdAt: new Date(), expiresAt: new Date(Date.now() + VERIFY_SECONDS * 1000), movementId: null };
@@ -96,7 +103,7 @@ route('POST /gate/verify', {
       audit(db, { user, requestId, ip }, 'gate.verified', 'gate_pass', p._id, { method, verificationMethod, gateId: gate._id, direction: next.direction })]);
     const { passNo, type, status, title, purpose, reasonName, departmentName, startsAt, returnDueAt, employee, visitor, facts, items, overdue, meter, linked, vehicleNo } = full;
     const need = readingFor(p as Pass, next.direction);
-    return { ok: true, verificationId: v._id, expiresAt: v.expiresAt, method, verificationMethod, direction: next.direction, isReturn: next.sequenceNo > 1, outsideHours: !gate.open, photo, reading: need && { need, start: meter?.start ?? null, reset: meter?.reset ?? null, photoRequired: getSettings()['vehicle.require_meter_photo'] },
+    return { ok: true, verificationId: v._id, expiresAt: v.expiresAt, serverTime: new Date(), seconds: VERIFY_SECONDS, method, verificationMethod, direction: next.direction, isReturn: next.sequenceNo > 1, outsideHours: !gate.open, photo, reading: need && { need, start: meter?.start ?? null, reset: meter?.reset ?? null, photoRequired: getSettings()['vehicle.require_meter_photo'] },
       pass: { id: p._id, passNo, type, status, title, purpose, reasonName, departmentName, startsAt, returnDueAt, employee, visitor, vehicleNo, facts, items, overdue, meter, linked } };
   },
 });
@@ -118,7 +125,7 @@ route('POST /gate/movements', {
     if (v.movementId) return { movementId: v.movementId, repeated: true }; // retry after a lost response
     const timedOut = () => new AppError(410, 'VERIFICATION_EXPIRED', 'This verification timed out. Scan the pass again.');
     if (v.expiresAt < new Date()) throw timedOut();
-    const gate = await officerGate(t, ctx.user, v.gateId), p = await lockPass(t, v.passId), next = await decide(t, p, gate);
+    const gate = await officerGate(t, ctx.user, v.gateId), p = await lockPass(t, v.passId), next = await decide(t, p, gate, ctx.user);
     if ('refuse' in next) throw conflict(next.refuse[1], next.refuse[0]);
     if (next.sequenceNo !== v.sequenceNo) throw conflict('This movement was already recorded. Scan the pass again.', 'ALREADY_RECORDED');
     // The QR code was replaced after this scan.
@@ -189,7 +196,7 @@ route('GET /gate/lookup', {
     const passes = await c.gate_passes.find({ ...who, status: { $ne: 'DRAFT' }, ...(q.by === 'PASS_REFERENCE' ? {} : { $and: [current] }) }).sort({ startsAt: -1 }).limit(20).toArray();
     const [departments, gates] = await Promise.all([c.departments.find({ _id: { $in: passes.map((p) => p.departmentId) } }).toArray(), c.gates.find({ _id: { $in: passes.map((p) => p.gateId) } }).toArray()]);
     const out = await Promise.all(passes.map(async (p) => {
-      const next = await decide(db, p as Pass, gate), name = (list: any[], id: number | null) => { const x = list.find((y) => y._id === id); return x ? (lang() === 'si' && x.nameSi) || x.name : null; };
+      const next = await decide(db, p as Pass, gate, user), name = (list: any[], id: number | null) => { const x = list.find((y) => y._id === id); return x ? (lang() === 'si' && x.nameSi) || x.name : null; };
       return { id: p._id, passNo: p.passNo, type: p.type, status: p.status, title: p.title, employeeNo: p.employee?.employeeNo ?? null, vehicleNo: p.vehicleNo ?? null, departmentName: name(departments, p.departmentId), gateName: name(gates, p.gateId),
         startsAt: p.startsAt, validFrom: p.validFrom, validUntil: p.validUntil, returnDueAt: p.returnDueAt, notificationOnly: workflowMode(p.type) === 'NOTIFICATION_ONLY',
         ...('refuse' in next ? { allowed: false, code: next.refuse[0], message: tr(next.refuse[1]) } : { allowed: true, direction: next.direction }) };
@@ -204,22 +211,45 @@ route('GET /gate/lookup', {
 const watchable = (u: User) => (can(u, 'gate.monitor') ? null : u.gateIds);
 route('GET /gate/monitor', {
   summary: 'Live gate state: who and what is outside or inside, overdue returns, recent movements', perm: ['gate.record', 'gate.monitor'],
-  query: z.object({ gateId: z.coerce.number().int().optional() }),
+  query: z.object({
+    gateId: z.coerce.number().int().optional(), departmentId: z.coerce.number().int().optional(),
+    type: z.enum(PASS_TYPES).optional(), ownership: z.enum(['COMPANY_VEHICLE', 'HIRED_VEHICLE']).optional(),
+    /** OUT: went out first and is still outside. IN: came in first and is still inside. */
+    side: z.enum(['OUT', 'IN']).optional(), overdue: z.enum(['1', 'true']).optional(),
+    q: z.string().trim().max(60).default(''),
+    page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  }),
   handler: async ({ user, query }) => {
     const allowed = watchable(user);
     const gates = query.gateId ? (allowed && !allowed.includes(query.gateId) ? [] : [query.gateId]) : allowed;
     const atGate = gates ? { gateId: { $in: gates } } : {}, count = (field: string, value: unknown) => ({ $sum: { $cond: [{ $eq: ['$' + field, value] }, 1, 0] } });
-    const [active, recent, [totals], approved, guardroom] = await Promise.all([
-      c.gate_passes.aggregate([{ $match: { status: 'ACTIVE', ...(gates && { firstGateId: { $in: gates } }) } }, { $set: { due: { $ifNull: ['$returnDueAt', new Date('9999-01-01')] } } }, { $sort: { due: 1 } }, { $limit: 500 },
+    const now = new Date(), when = (...all: object[]) => ({ $sum: { $cond: [{ $and: all }, 1, 0] } }), eq = (f: string, v: unknown) => ({ $eq: ['$' + f, v] });
+    const late = { $and: [eq('returnRequired', true), { $ne: [{ $ifNull: ['$returnDueAt', null] }, null] }, { $lt: ['$returnDueAt', now] }] };
+    // The tiles count every active pass in the chosen gates and department, in the database. The list below is one page of it.
+    const scope = { status: 'ACTIVE', ...(gates && { firstGateId: { $in: gates } }), ...(query.departmentId && { departmentId: query.departmentId }) };
+    const key = query.q && vehicleKey(query.q), text = query.q && contains(query.q);
+    const filter = and([scope, query.type && { type: query.type }, query.ownership && { 'details.ownership': query.ownership }, query.side && { firstDirection: query.side },
+      query.overdue && { returnRequired: true, returnDueAt: { $ne: null, $lt: now } },
+      text && { $or: [{ title: text }, { passNo: query.q.toUpperCase() }, { 'employee.employeeNo': text }, { 'visitor.company': text }, ...(key ? [{ vehicleKey: key }] : [])] }]);
+    const skip = (query.page - 1) * query.pageSize;
+    const [active, total, [counts], recent, [totals], approved, guardroom] = await Promise.all([
+      c.gate_passes.aggregate([{ $match: filter }, { $set: { due: { $ifNull: ['$returnDueAt', new Date('9999-01-01')] } } }, { $sort: { due: 1, _id: 1 } }, { $skip: skip }, { $limit: query.pageSize },
         ...join('gates', 'firstGateId', 'gateName'), ...join('departments', 'departmentId', 'departmentName'),
-        { $project: { passNo: 1, type: 1, status: 1, returnRequired: 1, firstDirection: 1, title: 1, employeeNo: '$employee.employeeNo', badgeNo: '$visitor.badgeNo', company: '$visitor.company', vehicleNo: 1, ownership: '$details.ownership', awaitsCompletion: { $and: [{ $eq: ['$type', 'VEHICLE'] }, { $ne: [{ $ifNull: ['$meter', null] }, null] }, { $ne: ['$details.trip', 'RETURNS'] }] }, departmentName: 1, returnDueAt: 1, since: '$firstMovementAt', gateName: 1 } }]).toArray(),
+        { $project: { passNo: 1, type: 1, status: 1, returnRequired: 1, firstDirection: 1, title: 1, employeeNo: '$employee.employeeNo', badgeNo: '$visitor.badgeNo', company: '$visitor.company', vehicleNo: 1, ownership: '$details.ownership', awaitsCompletion: { $and: [{ $eq: ['$type', 'VEHICLE'] }, { $ne: [{ $ifNull: ['$meter', null] }, null] }, { $ne: ['$details.trip', 'RETURNS'] }] }, departmentName: 1, returnDueAt: 1, since: '$firstMovementAt', gateName: 1 } }], { allowDiskUse: true }).toArray(),
+      c.gate_passes.countDocuments(filter),
+      c.gate_passes.aggregate([{ $match: scope }, { $group: { _id: null, all: { $sum: 1 },
+        employeesOutside: when(eq('type', 'EMPLOYEE')), visitorsInside: when(eq('type', 'VISITOR')),
+        companyVehiclesOut: when(eq('type', 'VEHICLE'), eq('details.ownership', 'COMPANY_VEHICLE')), hiredVehiclesOut: when(eq('type', 'VEHICLE'), eq('details.ownership', 'HIRED_VEHICLE')),
+        returnableOpen: when(eq('type', 'RETURNABLE')), overdue: when(late) } }, { $unset: '_id' }]).toArray(),
       c.gate_movements.aggregate([{ $match: atGate }, { $sort: { occurredAt: -1 } }, { $limit: 30 }, ...join('gates', 'gateId', 'gateName'), ...join('gate_passes', 'passId', 'title', 'title'), ...join('users', 'officerId', 'officerName', 'displayName'),
         { $project: { direction: 1, occurredAt: 1, method: 1, verificationMethod: 1, gateName: 1, passId: 1, passNo: 1, type: 1, title: 1, officerName: 1 } }]).toArray(),
       c.gate_movements.aggregate([{ $match: { ...atGate, occurredAt: { $gte: day(today()) } } }, { $group: { _id: null, entries: count('direction', 'IN'), exits: count('direction', 'OUT'), mine: count('officerId', user.id), scrap: count('type', 'SCRAP_SELLING'), shipments: count('type', 'SHIPMENT') } }, { $unset: '_id' }]).toArray(),
-      c.gate_passes.countDocuments({ status: 'ISSUED', ...(gates && { gateId: { $in: [null, ...gates] } }) }),
+      c.gate_passes.countDocuments({ status: 'ISSUED', ...(gates && { gateId: { $in: [null, ...gates] } }), ...(query.departmentId && { departmentId: query.departmentId }) }),
       c.gate_passes.countDocuments({ type: 'TEMPORARY_GUARDROOM', createdAt: { $gte: day(today()) }, ...atGate }),
     ]);
-    return { active: active.map((p) => ({ ...row(p), overdue: isOverdue(p) })), recent: recent.map(row), today: { entries: 0, exits: 0, mine: 0, scrap: 0, shipments: 0, ...totals, guardroom }, approved };
+    return { active: active.map((p) => ({ ...row(p), overdue: isOverdue(p) })), meta: { page: query.page, pageSize: query.pageSize, total, at: now },
+      counts: { all: 0, employeesOutside: 0, visitorsInside: 0, companyVehiclesOut: 0, hiredVehiclesOut: 0, returnableOpen: 0, overdue: 0, ...counts },
+      recent: recent.map(row), today: { entries: 0, exits: 0, mine: 0, scrap: 0, shipments: 0, ...totals, guardroom }, approved };
   },
 });
 

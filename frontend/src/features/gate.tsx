@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { distance, PASS_TYPES, type PassType } from '@shared/domain';
 import { Journey } from '@/components/action-form';
 import { Icon, type IconName } from '@/components/icons';
-import { Alert, Badge, Button, Checkbox, Empty, Facts, Input, LinkButton, Loaded, Modal, PageHead, Panel, PassTypeLabel, PhotoInput, Segments, Select, Table, Tabs, type Column } from '@/components/ui';
+import { Alert, Badge, Button, Checkbox, Empty, Facts, Input, LinkButton, Loaded, Modal, PageHead, Pager, Panel, PassTypeLabel, PhotoInput, Segments, Select, Table, Tabs, type Column } from '@/components/ui';
 import { useData } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, jpeg, request, type ApiError } from '@/services/api';
@@ -142,7 +142,7 @@ function Scanner() {
           {!!gateId && method !== 'QR' && <Lookup key={method} by={method} gateId={gateId} hidden={!!result} onPick={(passId) => void verify({ passId, lookup: method })} />}
         </div></Panel>
         {busy && <Panel><Empty><span className="spin" />{' '}{t('Verifying')}</Empty></Panel>}
-        {result && (result.ok ? <Movement key={result.key} r={result} onScan={(c) => void verify({ code: c })} onClose={clear} onDone={(m) => { toast(m); clear(); }} /> : <section className="panel" role="alert">
+        {result && (result.ok ? <Movement key={result.key} r={result} onScan={(c) => void verify({ code: c })} onRescan={() => (result.method === 'QR' ? clear() : void verify({ passId: result.pass.id, lookup: result.verificationMethod }))} onClose={clear} onDone={(m) => { toast(m); clear(); }} /> : <section className="panel" role="alert">
           <div className="verdict bad"><Icon name="x" size={34} /><div>{t('Movement Not Authorized')}<small>{[result.message, result.passNo].filter(Boolean).join(' ')}</small></div></div>
           <div className="body row"><Button variant="primary" onClick={clear}>{t('Next scan')}</Button>{result.code === 'AWAITING_COMPLETION' && <LinkButton href={`/passes/${result.passId}`}>{t('Complete journey')}</LinkButton>}<Button onClick={() => setIncident(result.passNo ?? '')}>{t('Report incident')}</Button></div></section>)}
       </div>
@@ -152,23 +152,43 @@ function Scanner() {
     {summary && <ShiftSummary onClose={() => setSummary(false)} />}</>;
 }
 
-function Movement({ r, onScan, onClose, onDone }: { r: any; onScan: (code: string) => void; onClose: () => void; onDone: (m: string) => void }) {
+function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (code: string) => void; onRescan: () => void; onClose: () => void; onDone: (m: string) => void }) {
   const p = r.pass, entry = r.direction === 'IN', need = r.reading, m = p.meter;
   const [qty, setQty] = useState<Record<number, string>>({}), [damaged, setDamaged] = useState<number[]>([]);
   const [checked, setChecked] = useState(false), [badge, setBadge] = useState(''), [badgeBack, setBadgeBack] = useState(false), [note, setNote] = useState('');
   const [reading, setReading] = useState(''), [photo, setPhoto] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const photoId = useRef<number | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [recorded, setRecorded] = useState<string | null>(null);
+  const photoId = useRef<number | null>(null), sending = useRef(false);
+  // The countdown follows the server's clock, not this device's: a wrong clock on a gate PC must not stretch the time.
+  const [offset] = useState(() => new Date(r.serverTime ?? Date.now()).getTime() - Date.now());
+  const left = () => Math.max(0, Math.ceil((new Date(r.expiresAt).getTime() - (Date.now() + offset)) / 1000));
+  const [seconds, setSeconds] = useState(left), expired = seconds <= 0 && !recorded;
+  const tick = useEffectEvent(() => setSeconds(left()));
+  useEffect(() => {
+    if (recorded) return;
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [recorded]);
   const confirm = async () => {
-    setBusy(true); setError('');
+    if (sending.current || expired) return; // one confirmation at a time; a double tap sends once
+    sending.current = true; setBusy(true); setError('');
     try {
       if (photo && !photoId.current) photoId.current = (await request('POST', `/passes/${p.id}/meter-photo`, await jpeg(photo))).data.id;
       const done = await api.post('/gate/movements', { verificationId: r.verificationId, identityChecked: checked, badgeNo: badge, badgeReturned: badgeBack, note, photoId: photoId.current, ...(need && { reading: Number(reading) }),
         items: p.items.map((i: any) => ({ itemId: i.id, quantity: Number(qty[i.id] || 0), damaged: damaged.includes(i.id) })) });
       beep(true);
-      onDone(say(entry ? mark('Entry recorded for {title}.') : mark('Exit recorded for {title}.'), { title: p.title }) + (done.distance != null ? ' ' + say('{n} km travelled.', { n: done.distance }) : ''));
-    } catch (e) { beep(false); setError((e as Error).message); setBusy(false); }
+      // Shown only now, after the server has committed the movement.
+      setRecorded(say(entry ? mark('Entry recorded for {title}.') : mark('Exit recorded for {title}.'), { title: p.title }) + (done.distance != null ? ' ' + say('{n} km travelled.', { n: done.distance }) : ''));
+    } catch (e) {
+      beep(false);
+      const err = e as ApiError;
+      if (err.code === 'VERIFICATION_EXPIRED') setSeconds(0);
+      setError(err.status ? err.message : say('The server cannot be reached. The movement may not be recorded. Scan the pass again to check.'));
+    }
+    sending.current = false; setBusy(false);
   };
+  if (recorded) return <section className="panel" role="status"><div className="verdict ok"><Icon name="check" size={34} /><div>{t('Recorded')}<small>{recorded}</small></div></div>
+    <div className="body row"><Button variant="primary" big autoFocus onClick={() => onDone(recorded)}>{t('Next scan')}</Button></div></section>;
   const low = need?.reset ? need.reset.after : need?.start, end = Number(reading), known = need?.need === 'end' && reading !== '' && end >= low;
   const action = need?.need === 'start' ? t('Confirm Journey Start') : need?.need === 'end' ? t('Confirm Journey Completion') : entry ? t('Record Entry') : t('Record Exit');
   return <section className="panel"><form onSubmit={(e) => { e.preventDefault(); void confirm(); }} onKeyDown={(e) => {
@@ -179,8 +199,10 @@ function Movement({ r, onScan, onClose, onDone }: { r: any; onScan: (code: strin
     const scanned = /GPMS1:[A-Za-z0-9_-]{43}/.exec(el.value);
     if (scanned) onScan(scanned[0]);
   }}>
-    <div className="verdict ok" role="status"><Icon name="check" size={34} /><div>{t('Movement Authorized')}: {entry ? t('Entry') : t('Exit')}<small>{p.title}, {p.passNo}</small></div></div>
+    <div className={`verdict ${expired ? 'bad' : 'ok'}`} role="status"><Icon name={expired ? 'clock' : 'check'} size={34} /><div>{expired ? t('Verification expired') : <>{t('Verified')}: {entry ? t('Entry') : t('Exit')}</>}<small>{p.title}, {p.passNo}</small></div>
+      <span className={`countdown num ${seconds <= 20 ? 'late' : ''}`} aria-live={seconds <= 20 ? 'polite' : 'off'} aria-label={t('{n} seconds left to confirm', { n: seconds })}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span></div>
     <div className="body stack">
+      {expired ? <Alert tone="warn">{t('This verification timed out and nothing was recorded. Scan the pass again.')}</Alert> : <Alert tone="info">{t('Confirmation Required')}. {t('Check the person and the items, then record the movement.')}</Alert>}
       {p.overdue && <Alert tone="warn">{t('This return is overdue. It was due {returnDueAt}.', { returnDueAt: dateTime(p.returnDueAt) })}</Alert>}
       {r.outsideHours && <Alert tone="warn">{t('This gate is outside its normal operating hours.')}</Alert>}
       <div className="row" style={{ alignItems: 'start' }}>
@@ -201,7 +223,7 @@ function Movement({ r, onScan, onClose, onDone }: { r: any; onScan: (code: strin
       {r.method === 'MANUAL' && <fieldset className="item"><legend>{t('Confirm Identity')}</legend><Checkbox required label={p.type === 'VEHICLE' ? t("I checked the number plate and the driver's identity") : t("I checked this person's identity")} hint={t('Required because no QR code was scanned')} checked={checked} onChange={(e) => setChecked(e.target.checked)} /></fieldset>}
       <Input label={t('Note')} required={false} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       <Alert>{error}</Alert>
-      <div className="row"><Button type="submit" variant="primary" big icon={entry ? 'check' : 'out'} busy={busy}>{action}</Button><Button big onClick={onClose}>{t('Do not record')}</Button></div>
+      <div className="row">{expired ? <Button variant="primary" big icon="scan" onClick={onRescan}>{t('Scan again')}</Button> : <Button type="submit" variant="primary" big icon={entry ? 'check' : 'out'} busy={busy}>{action}</Button>}<Button big onClick={onClose}>{t('Do not record')}</Button></div>
     </div></form></section>;
 }
 
@@ -236,29 +258,34 @@ function ShiftSummary({ onClose }: { onClose: () => void }) {
       <Facts items={[[t('Refused scans'), s.data.refusals.map((r: any) => `${words(r.code)}: ${r.n}`).join(', ') || t('None')], [t('Incidents reported'), s.data.incidents]]} /></>}</Loaded><div className="actions"><Button onClick={() => window.print()}>{t('Print')}</Button></div></div></Modal>;
 }
 
-/** Everything that is on its way, at all gates the officer watches. */
+/** Everything that is on its way, at all gates the officer watches. Counts and the list come from the server, so nothing is missed past one page. */
 export function Monitor() {
   const { can, user } = useSession();
-  const gates = useData<any[]>('/gates');
-  const [gate, setGate] = useState(''), [type, setType] = useState<PassType | ''>(''), [way, setWay] = useState(''), [tab, setTab] = useState<'active' | 'recent'>('active'), [late, setLate] = useState(false);
-  const m = useData(`/gate/monitor${gate && `?gateId=${gate}`}`, ['movements', 'passes']), today = m.data?.today;
-  const active: any[] = m.data?.active ?? [], open = can('pass.view.all', 'gate.record');
-  const n = (k: string, owner?: string) => active.filter((a) => a.type === k && (!owner || a.ownership === owner)).length;
-  const tile = (value: number, label: string, choose?: PassType, warn = false) => choose ? <button type="button" className={warn && value ? 'late' : ''} aria-pressed={type === choose} onClick={() => { setType(type === choose ? '' : choose); setTab('active'); setLate(false); }}><b className="num">{value}</b><span>{label}</span></button> : <div className={warn && value ? 'late' : ''}><b className="num">{value}</b><span>{label}</span></div>;
-  const rows = active.filter((a) => (!type || a.type === type) && (!late || a.overdue) && (!way || (a.firstDirection === 'OUT' ? 'OUT' : 'IN') === way));
+  const gates = useData<any[]>('/gates'), departments = useData<any[]>(can('gate.monitor', 'pass.view.all') ? '/departments' : null);
+  const [gate, setGate] = useState(''), [department, setDepartment] = useState(''), [type, setType] = useState<PassType | ''>(''), [owner, setOwner] = useState(''), [way, setWay] = useState(''), [tab, setTab] = useState<'active' | 'recent'>('active'), [late, setLate] = useState(false);
+  const [q, setQ] = useState(''), [find, setFind] = useState(''), [page, setPage] = useState(1);
+  useEffect(() => { const timer = setTimeout(() => { setFind(q.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [q]);
+  const query = new URLSearchParams(Object.entries({ gateId: gate, departmentId: department, type, ownership: owner, side: tab === 'active' ? way : '', overdue: late ? '1' : '', q: find, page: String(page), pageSize: '50' }).filter(([, v]) => v));
+  const m = useData(`/gate/monitor?${query}`, ['movements', 'passes']), today = m.data?.today, counts = m.data?.counts;
+  const open = can('pass.view.all', 'gate.record');
+  const pick = (next: () => void) => { next(); setPage(1); setTab('active'); };
+  const tile = (value: number, label: string, choose?: PassType, ownership = '', warn = false) => choose ? <button type="button" className={warn && value ? 'late' : ''} aria-pressed={type === choose && owner === ownership} onClick={() => pick(() => { const on = type === choose && owner === ownership; setType(on ? '' : choose); setOwner(on ? '' : ownership); setLate(false); })}><b className="num">{value}</b><span>{label}</span></button> : <div className={warn && value ? 'late' : ''}><b className="num">{value}</b><span>{label}</span></div>;
   const pass: Column<any> = { label: t('Pass'), render: (r) => <div className="stack" style={{ gap: 3 }}>{open ? <Link className="no num" href={`/passes/${r.passId ?? r.id}`}>{r.passNo}</Link> : r.passNo}<PassTypeLabel type={r.type} /></div> };
   return <><PageHead title={t('Live monitor')} />
     <Loaded of={m}>{m.data && <div className="stack">
-      <div className="stats dozen">{tile(m.data.approved, t('Approved passes'))}{tile(n('EMPLOYEE'), t('Employees outside'), 'EMPLOYEE')}{tile(n('VISITOR'), t('Visitors inside'), 'VISITOR')}{tile(n('VEHICLE', 'COMPANY_VEHICLE'), t('Company vehicles outside'), 'VEHICLE')}{tile(n('VEHICLE', 'HIRED_VEHICLE'), t('Hired vehicles on a journey'), 'VEHICLE')}
-        {tile(n('RETURNABLE'), t('Returnable passes open'), 'RETURNABLE')}<button type="button" className={active.some((a) => a.overdue) ? 'late' : ''} aria-pressed={late} onClick={() => { setLate(!late); setType(''); setTab('active'); }}><b className="num">{active.filter((a) => a.overdue).length}</b><span>{t('Overdue')}</span></button>
+      <div className="stats dozen">{tile(m.data.approved, t('Approved passes'))}{tile(counts.employeesOutside, t('Employees outside'), 'EMPLOYEE')}{tile(counts.visitorsInside, t('Visitors inside'), 'VISITOR')}{tile(counts.companyVehiclesOut, t('Company vehicles outside'), 'VEHICLE', 'COMPANY_VEHICLE')}{tile(counts.hiredVehiclesOut, t('Hired vehicles on a journey'), 'VEHICLE', 'HIRED_VEHICLE')}
+        {tile(counts.returnableOpen, t('Returnable passes open'), 'RETURNABLE')}<button type="button" className={counts.overdue ? 'late' : ''} aria-pressed={late} onClick={() => pick(() => { setLate(!late); setType(''); setOwner(''); })}><b className="num">{counts.overdue}</b><span>{t('Overdue')}</span></button>
         {tile(today.entries, t('Entries today'))}{tile(today.exits, t('Exits today'))}{tile(today.scrap, t('Scrap collections today'))}{tile(today.shipments, t('Shipments today'))}{tile(today.guardroom, t('Guardroom records today'))}</div>
       <Panel><Tabs label={t('Live monitor')} value={tab} onChange={setTab} items={[['active', t('In progress')], ['recent', t('Recent movements')]]} />
-        <div className="filters"><Select label={t('Gate')} empty={t('All my gates')} options={(gates.data ?? []).filter((g) => can('gate.monitor') || user.gateIds.includes(g.id)).map((g) => [g.id, local(g)])} value={gate} onChange={(e) => setGate(e.target.value)} />
-          <Select label={t('Type')} empty={t('All types')} options={PASS_TYPES.map((k) => [k, typeName(k)])} value={type} onChange={(e) => setType(e.target.value as PassType)} />
-          <Select label={t('Direction')} empty={t('All')} options={tab === 'recent' ? [['IN', t('Entry')], ['OUT', t('Exit')]] : [['OUT', t('Outside')], ['IN', t('Inside')]]} value={way} onChange={(e) => setWay(e.target.value)} />
-          {tab === 'active' && <Checkbox label={t('Only overdue')} checked={late} onChange={(e) => setLate(e.target.checked)} />}</div>
+        <div className="filters"><Select label={t('Gate')} empty={t('All my gates')} options={(gates.data ?? []).filter((g) => can('gate.monitor') || user.gateIds.includes(g.id)).map((g) => [g.id, local(g)])} value={gate} onChange={(e) => pick(() => setGate(e.target.value))} />
+          {departments.data && <Select label={t('Department')} empty={t('All departments')} options={departments.data.map((d) => [d.id, local(d)])} value={department} onChange={(e) => pick(() => setDepartment(e.target.value))} />}
+          <Select label={t('Type')} empty={t('All types')} options={PASS_TYPES.map((k) => [k, typeName(k)])} value={type} onChange={(e) => { setType(e.target.value as PassType); setOwner(''); setPage(1); }} />
+          <Select label={t('Direction')} empty={t('All')} options={tab === 'recent' ? [['IN', t('Entry')], ['OUT', t('Exit')]] : [['OUT', t('Outside')], ['IN', t('Inside')]]} value={way} onChange={(e) => { setWay(e.target.value); setPage(1); }} />
+          {tab === 'active' && <Input label={t('Search')} icon="search" placeholder={t('Name, pass, employee or vehicle number')} maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} />}
+          {tab === 'active' && <Checkbox label={t('Only overdue')} checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} />}</div>
         {tab === 'recent' ? <Table caption={t('Recent movements')} rows={(m.data.recent as any[]).filter((r) => (!type || r.type === type) && (!way || r.direction === way))} columns={[{ label: t('Time'), render: (r) => dateTime(r.occurredAt) }, { label: t('Movement'), render: (r) => <Direction d={r.direction} /> }, { label: t('For'), render: (r) => r.title }, pass, { label: t('Gate'), render: (r) => r.gateName }, { label: t('Officer'), render: (r) => r.officerName }]} />
-          : <Table caption={t('In progress')} empty={t('None right now.')} rows={rows} columns={[{ label: t('For'), render: (r) => <div>{r.title}<div className="muted small">{[r.employeeNo, r.company, r.ownership && words(r.ownership), r.badgeNo && t('Badge {badgeNo}', { badgeNo: r.badgeNo })].filter(Boolean).join(', ')}</div></div> }, pass, { label: t('Department'), render: (r) => r.departmentName }, { label: t('Since'), render: (r) => `${dateTime(r.since)}, ${r.gateName}` },
-            { label: t('Due'), render: (r) => <div className="row">{dateTime(r.returnDueAt)}{r.overdue && <Badge tone="bad">{t('Overdue')}</Badge>}{r.awaitsCompletion && <Badge tone="warn">{t('Journey not completed')}</Badge>}</div> }]} />}
+          : <><Table caption={t('In progress')} busy={m.loading} empty={t('None right now.')} rows={m.data.active} columns={[{ label: t('For'), render: (r) => <div>{r.title}<div className="muted small">{[r.employeeNo, r.company, r.ownership && words(r.ownership), r.badgeNo && t('Badge {badgeNo}', { badgeNo: r.badgeNo })].filter(Boolean).join(', ')}</div></div> }, pass, { label: t('Department'), render: (r) => r.departmentName }, { label: t('Since'), render: (r) => `${dateTime(r.since)}, ${r.gateName}` },
+            { label: t('Due'), render: (r) => <div className="row">{dateTime(r.returnDueAt)}{r.overdue && <Badge tone="bad">{t('Overdue')}</Badge>}{r.awaitsCompletion && <Badge tone="warn">{t('Journey not completed')}</Badge>}</div> }]} />
+            <Pager meta={m.data.meta} onPage={setPage} /></>}
       </Panel></div>}</Loaded></>;
 }

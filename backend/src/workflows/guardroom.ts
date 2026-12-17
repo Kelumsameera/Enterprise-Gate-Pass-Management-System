@@ -55,6 +55,7 @@ route('POST /guardroom', {
     await mustExist(t, { departments: [b.departmentId] });
     const employee = b.employeeNo ? await c.employees.findOne({ noKey: b.employeeNo.toUpperCase() }, t.o) : null;
     if (b.employeeNo && !employee) throw invalid('No employee has this number.', [{ field: 'employeeNo', message: 'Not found' }]);
+    if (employee && employee._id === ctx.user.employeeId) throw forbidden('This is your own movement. Another officer must record it.');
     const allowed = new Set((await candidates(t)).map((u) => u._id));
     const recipients = [...new Set([...(await required(t, b)), ...b.recipientIds.filter((x) => allowed.has(x))])].filter((x) => x !== ctx.user.id);
     if (!recipients.length) throw invalid('Choose at least one person to inform.', [{ field: 'recipientIds', message: 'Required' }]);
@@ -84,6 +85,7 @@ route('POST /passes/:id/guardroom-movement', {
     const p = await open(t, id(), ctx.user.gateIds), gate = await officerGate(t, ctx.user, p.gateId!);
     if (!getSettings()['guardroom.procedure']) throw forbidden('Movements on guardroom records are off until an administrator enters the approved guardroom procedure in the settings.');
     if (p.status !== 'RECORDED' && p.status !== 'ACTIVE') throw conflict('This record is closed.');
+    if (ctx.user.employeeId && p.recordedEmployeeId === ctx.user.employeeId) throw forbidden('This is your own movement. Another officer must record it.');
     const direction: Direction = p.status === 'RECORDED' ? p.firstDirection : opposite(p.firstDirection), now = new Date(), movementId = await nextId('gate_movements', 20);
     await t.add('gate_movements', { _id: movementId, passId: p._id, passNo: p.passNo, type: TYPE, departmentId: p.departmentId, sequenceNo: p.movementCount + 1, gateId: gate._id, direction, officerId: ctx.user.id, method: 'MANUAL', verificationMethod: 'GUARDROOM_RECORD', note: body.note || null, occurredAt: now, items: [] });
     Object.assign(p, { movementCount: p.movementCount + 1, lastMovementAt: now }, !p.movementCount && { firstMovementAt: now, firstGateId: gate._id });

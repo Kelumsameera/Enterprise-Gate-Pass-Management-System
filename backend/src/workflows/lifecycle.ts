@@ -22,7 +22,7 @@ export interface Pass {
   _id: number; passNo: string; type: PassType; status: PassStatus; title: string; requesterId: number; departmentId: number; gateId: number | null;
   firstDirection: 'IN' | 'OUT'; returnRequired: boolean; startsAt: Date; returnDueAt: Date | null; validFrom: Date | null; validUntil: Date | null; reasonId: number;
   employee?: any; visitor?: any; details: Record<string, any>;
-  vehicleNo?: string | null; vehicleKey?: string | null; responsibleEmployeeId?: number | null; linkedPassId?: number | null;
+  vehicleNo?: string | null; vehicleKey?: string | null; responsibleEmployeeId?: number | null; recordedEmployeeId?: number | null; linkedPassId?: number | null;
   /** Vehicle journeys: odometer readings and the distance calculated from them. */
   meter?: Meter;
   /** Guardroom records: who is informed. */
