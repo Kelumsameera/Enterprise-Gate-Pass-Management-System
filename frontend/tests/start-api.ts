@@ -21,4 +21,4 @@ await ownerClient.close();
 await import('../../backend/src/server.ts');
 // Six browsers sign in from one address, far more often than people do. The limits themselves are tested by the backend tests.
 const { resetLimits } = await import('../../backend/src/middleware/rate-limit.ts');
-setInterval(resetLimits, 20_000);
+setInterval(() => void resetLimits().catch(() => {}), 20_000);

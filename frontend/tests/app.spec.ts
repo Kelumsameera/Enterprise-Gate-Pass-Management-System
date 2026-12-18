@@ -20,8 +20,10 @@ async function as(browser: Browser, username: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.locator('header.top')).toBeVisible();
   // These tests read English. The language tests of an earlier browser leave the accounts in Sinhala.
-  if ((await page.locator('html').getAttribute('lang')) === 'si') {
-    const csrf = (await (await page.request.get('/api/v1/auth/me')).json()).data.csrfToken;
+  // The server is asked, because the page changes its language only after it has opened.
+  const me = (await (await page.request.get('/api/v1/auth/me')).json()).data;
+  if (me.user.language === 'si') {
+    const csrf = me.csrfToken;
     await page.request.put('/api/v1/auth/language', { data: { language: 'en' }, headers: { 'X-CSRF-Token': csrf, Origin: 'http://localhost:3100' } });
     await page.reload();
   }
@@ -196,7 +198,7 @@ test('visitor registered at the gate, approved by the host, checked in by lookup
   await gate.getByRole('combobox', { name: 'Person to meet' }).fill('E1005');
   await gate.getByRole('listbox', { name: 'Person to meet' }).getByRole('option').first().click();
   await gate.getByLabel('Reason').selectOption('Meeting');
-  await gate.getByLabel('Purpose').fill('Machine service quotation');
+  await gate.getByLabel('Purpose').fill('Courier');
   await gate.getByRole('button', { name: 'Submit request' }).click();
   await expect(gate.getByRole('heading', { level: 1 })).toContainText('VIS-');
   const passNo = (await gate.getByRole('heading', { level: 1 }).textContent())!;
@@ -244,6 +246,7 @@ const PAGES: Record<string, string[]> = {
 };
 for (const [user, paths] of Object.entries(PAGES))
   test(`${user} pages: no errors, WCAG A/AA, no sideways scrolling on a phone`, async ({ browser }) => {
+    test.setTimeout(240_000); // every page in two themes and four widths
     const page = await as(browser, user);
     const problems: string[] = [];
     for (const path of paths)
@@ -262,10 +265,14 @@ for (const [user, paths] of Object.entries(PAGES))
         problems.push(...axe.violations.map((v) => `${path} ${theme} ${v.id}: ${v.nodes[0].html.slice(0, 160)} (${v.nodes[0].any[0]?.message ?? ''})`));
         if (await page.getByText(/Try again|could not be displayed/).count()) problems.push(`${path} shows an error`);
         problems.push(...(await layoutFaults(page)).map((s) => `${path}: ${s}`));
-        await page.setViewportSize({ width: 390, height: 800 });
-        await page.waitForTimeout(300);
-        if (theme === 'light') await page.screenshot({ path: `test-results/shots/${name}-phone.png` });
-        problems.push(...(await layoutFaults(page)).map((s) => `${path} phone: ${s}`));
+        for (const width of [360, 390, 430]) {
+          await page.setViewportSize({ width, height: 800 });
+          await page.waitForTimeout(300);
+          if (theme === 'light' && width === 390) await page.screenshot({ path: `test-results/shots/${name}-phone.png` });
+          problems.push(...(await layoutFaults(page)).map((s) => `${path} ${width}px: ${s}`));
+        }
+        const contrast = await new AxeBuilder({ page }).withRules(['color-contrast', 'target-size']).analyze();
+        problems.push(...contrast.violations.map((v) => `${path} ${theme} phone ${v.id}: ${v.nodes[0].html.slice(0, 160)} (${v.nodes[0].any[0]?.message ?? ''})`));
       }
     await page.evaluate(() => localStorage.removeItem('gpms-theme'));
     expect(problems).toEqual([]);
@@ -601,6 +608,8 @@ for (const google of [false, true])
   });
 
 test('going back to a list shows it at once while it is refreshed, and the next person never sees it', async ({ browser }) => {
+  await issuePass(browser, 'Courier'); // so the manager's list is never empty
+  for (const who of ['manager', 'security2']) await as(browser, who); // puts both accounts in English
   const context = await browser.newContext(test.info().project.use as object), page = await context.newPage();
   const signIn = async (who: string) => {
     await page.getByLabel('Username').fill(who);
