@@ -3,27 +3,31 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, ran
 import { promisify } from 'node:util';
 import { config } from '../config/config.ts';
 
-const subkey = (info: string) => Buffer.from(hkdfSync('sha256', Buffer.from(config.APP_KEY, 'base64'), '', info, 32));
-const encKey = subkey('gpms-field-encryption');
-const auditKey = subkey('gpms-audit-chain');
+/** Everything that depends on APP_KEY. Changing the key needs "npm run key:rotate" (docs/security.md). */
+export function keysFrom(appKey: string) {
+  const subkey = (info: string) => Buffer.from(hkdfSync('sha256', Buffer.from(appKey, 'base64'), '', info, 32));
+  const encKey = subkey('gpms-field-encryption'), auditKey = subkey('gpms-audit-chain');
+  return {
+    auditHmac: (s: string) => createHmac('sha256', auditKey).update(s).digest('hex'),
+    encrypt(plain: string) {
+      const iv = randomBytes(12);
+      const c = createCipheriv('aes-256-gcm', encKey, iv);
+      const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+      return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64');
+    },
+    decrypt(enc: string) {
+      const b = Buffer.from(enc, 'base64');
+      const d = createDecipheriv('aes-256-gcm', encKey, b.subarray(0, 12), { authTagLength: 16 });
+      d.setAuthTag(b.subarray(12, 28));
+      return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+    },
+  };
+}
+export const { auditHmac, encrypt, decrypt } = keysFrom(config.APP_KEY);
 
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString('base64url');
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 export const sha256url = (s: string) => createHash('sha256').update(s).digest('base64url');
-export const auditHmac = (s: string) => createHmac('sha256', auditKey).update(s).digest('hex');
-
-export function encrypt(plain: string) {
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', encKey, iv);
-  const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
-  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64');
-}
-export function decrypt(enc: string) {
-  const b = Buffer.from(enc, 'base64');
-  const d = createDecipheriv('aes-256-gcm', encKey, b.subarray(0, 12), { authTagLength: 16 });
-  d.setAuthTag(b.subarray(12, 28));
-  return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
-}
 
 const scryptAsync = promisify<string, Buffer, number, object, Buffer>(scrypt as any);
 const N = 2 ** 15, r = 8, p = 1;

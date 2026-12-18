@@ -6,14 +6,18 @@ import { database } from '../database/db.ts';
 import { invalid } from '../utils/errors.ts';
 import { scanUpload } from './scan.ts';
 
+/** The list of stored files. metadata.scan: CLEAN, INFECTED (in quarantine) or missing (stored without a scanner). */
+export const stored = database.collection('files.files');
 export const files = new GridFSBucket(database, { bucketName: 'files' });
 /** Every stored file passes the virus scanner first, when one is configured. */
 export async function store(b: Buffer): Promise<ObjectId> {
-  await scanUpload(b);
-  const up = files.openUploadStream('attachment');
+  const { scanned } = await scanUpload(b);
+  const up = files.openUploadStream('attachment', { metadata: scanned ? { scan: 'CLEAN', scannedAt: new Date() } : {} });
   await pipeline([b], up);
   return up.id;
 }
+/** Quarantined files stay in the store for the administrator, but no page can open them. */
+export const quarantined = async (id: ObjectId) => (await stored.countDocuments({ _id: id, 'metadata.scan': 'INFECTED' })) > 0;
 export const readFile = (id: ObjectId) => buffer(files.openDownloadStream(id));
 export const remove = (id?: ObjectId) => id && files.delete(id).catch(() => {});
 

@@ -4,10 +4,10 @@ import { c, nextId, tx, type Tx } from '../database/db.ts';
 import { can, route } from '../middleware/route.ts';
 import { audit } from '../services/audit.ts';
 import { live } from '../services/events.ts';
-import { cleanImage, files, remove, sniff, store } from '../services/files.ts';
+import { cleanImage, files, quarantined, remove, sniff, store, stored } from '../services/files.ts';
 import { conflict, invalid, notFound } from '../utils/errors.ts';
 import { lockPass } from '../workflows/lifecycle.ts';
-import { mustExist } from '../utils/query.ts';
+import { joinAll, mustExist } from '../utils/query.ts';
 import { visibleDocuments } from './passes.ts';
 
 const MAX = 5 * 1024 * 1024, PHOTO = 2 * 1024 * 1024;
@@ -105,8 +105,31 @@ route('GET /attachments/:id', {
     const photos = can(user, ['employee.view', 'employee.manage', 'gate.record']);
     const a = await c.attachments.findOne({ _id: id() });
     if (!a || !(a.logo ? true : a.userId ? photos || a.userId === user.id : a.employeeId ? photos || a.employeeId === user.employeeId : await c.gate_passes.countDocuments({ _id: a.passId, ...visibleDocuments(user) }))) throw notFound('Document');
+    if (await quarantined(a.fileId)) throw conflict('The virus scanner found a problem in this file, so it cannot be opened. Ask an administrator.', 'QUARANTINED');
     res.set({ 'Content-Type': a.mime, 'Cache-Control': 'private, no-store', 'Content-Security-Policy': "default-src 'none'; sandbox",
       'Content-Disposition': `${a.mime === 'application/pdf' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(a.filename)}` });
     await pipeline(files.openDownloadStream(a.fileId), res);
+  },
+});
+
+route('GET /quarantine', {
+  summary: 'Stored files in which the virus scanner found something', perm: 'system.health',
+  handler: async () => {
+    const found = await stored.find({ 'metadata.scan': 'INFECTED' }).sort({ 'metadata.scannedAt': -1 }).limit(100).toArray();
+    const rows = await c.attachments.find({ fileId: { $in: found.map((f) => f._id) } }).toArray();
+    await joinAll(rows, [['gate_passes', 'passId', 'passNo', 'passNo']]);
+    return found.flatMap((f) => { const a = rows.find((r) => String(r.fileId) === String(f._id)); return a ? [{ id: a._id, filename: a.filename, passId: a.passId, passNo: a.passNo ?? null, virus: f.metadata!.virus, foundAt: f.metadata!.scannedAt }] : []; });
+  },
+});
+route('DELETE /quarantine/:id', {
+  summary: 'Delete a quarantined file for good', perm: 'settings.manage',
+  handler: async ({ id, ...ctx }) => {
+    const a = await c.attachments.findOne({ _id: id() });
+    if (!a || !(await quarantined(a.fileId))) throw notFound('Document');
+    await tx(async (t) => {
+      await c.attachments.deleteOne({ _id: a._id }, t.o);
+      await audit(t, ctx, 'attachment.quarantine_deleted', 'attachment', a._id, { passId: a.passId, filename: a.filename });
+    });
+    await remove(a.fileId);
   },
 });

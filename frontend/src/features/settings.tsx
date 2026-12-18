@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PASS_TYPES, type NotificationCategory } from '@shared/domain';
 import { FIELDS } from '@shared/fields';
 import { Icon, type IconName } from '@/components/icons';
-import { Alert, Button, Checkbox, Empty, Facts, FormActions, Input, Loaded, Modal, MultiCheck, PageHead, Pager, Panel, PassTypeLabel, Select, Table, Tabs, Textarea } from '@/components/ui';
+import { Alert, Button, Checkbox, Confirm, Empty, Facts, FormActions, Input, Loaded, Modal, MultiCheck, PageHead, Pager, Panel, PassTypeLabel, Select, Table, Tabs, Textarea } from '@/components/ui';
 import { ClearNotifications, NotificationList } from '@/components/notifications';
 import { useData, useForm } from '@/hooks/data';
 import { local, mark, say, t } from '@/i18n';
@@ -113,12 +113,20 @@ function Health() {
   const test = async () => { setSending(true); await api.post('/settings/test-email').then((r) => toast(say('Test email sent to {sentTo}.', { sentTo: r.sentTo })), (e) => toast(e.message, 'bad')); setSending(false); };
   return <Loaded of={d}>{h && <div className="body stack"><Facts items={[[t('Database response'), t('{databaseMs} ms', { databaseMs: h.databaseMs })], [t('Database size'), t('{v} MB', { v: (h.databaseBytes / 1048576).toFixed(1) })], [t('Database connections'), h.dbConnections], [t('API memory'), t('{memoryMb} MB', { memoryMb: h.memoryMb })], [t('API running for'), t('{v} h {v2} min', { v: Math.floor(h.uptimeSeconds / 3600), v2: Math.floor((h.uptimeSeconds % 3600) / 60) })],
     [t('Live screens connected'), h.liveClients], [t('Events waiting'), h.queuedEvents], [t('Failed emails'), h.failedDeliveries], [t('Audit records not yet sealed'), h.unsealedAudit], [t('Email'), h.emailConfigured ? t('Configured') : t('Not configured')],
-      [t('Virus scanner'), h.virusScanner ? t('Configured') : t('Not configured')],
+      [t('Virus scanner'), h.virusScanner ? t('Configured') : t('Not configured')], [t('Files not scanned yet'), h.notScanned], [t('Files in quarantine'), h.quarantined],
       [t('Last checked backup'), h.lastBackupAt ? dateTime(h.lastBackupAt) : t('None recorded')],
       [t('Audit chain'), h.auditCheck ? `${h.auditCheck.ok ? t('Intact') : t('Broken')} (${dateTime(h.auditCheck.at)})` : t('Not checked yet')]]} />
     {h.backupLate && <Alert tone="warn">{t('No checked backup in the last 26 hours. Run the backup and check that it finishes.')}</Alert>}
     {h.auditCheck && !h.auditCheck.ok && <Alert tone="bad">{t('The audit chain is broken. Records may have been changed outside the system. Report it to IT security now.')}</Alert>}{h.failures.length > 0 && <Table caption={t('Email problems')} rows={h.failures as any[]} columns={[{ label: t('Email'), render: (r) => r.title }, { label: t('Status'), render: (r) => words(r.status) }, { label: t('Attempts'), render: (r) => r.attempts }, { label: t('Last error'), render: (r) => r.lastError }]} />}
+    {h.quarantined > 0 && <Quarantine onDone={d.reload} />}
     <div className="row"><Button onClick={d.reload}>{t('Refresh')}</Button>{can('settings.manage') && <Button busy={sending} onClick={test}>{t('Send me a test email')}</Button>}</div></div>}</Loaded>;
+}
+/** Files in which the scanner found something. They stay closed until an administrator deletes them. */
+function Quarantine({ onDone }: { onDone: () => void }) {
+  const { can, toast } = useSession(), d = useData<any[]>('/quarantine'), [drop, setDrop] = useState<any>(null);
+  return <><Alert tone="bad">{t('The virus scanner found a problem in stored files. Nobody can open them.')}</Alert><Loaded of={d}><Table caption={t('Files in quarantine')} rows={d.data ?? []} columns={[{ label: t('File'), render: (r) => r.filename }, { label: t('Pass no.'), render: (r) => r.passNo },
+    { label: t('Found'), render: (r) => <span translate="no">{r.virus}</span> }, { label: t('Time'), render: (r) => dateTime(r.foundAt) }, { label: '', render: (r) => can('settings.manage') ? <Button onClick={() => setDrop(r)}>{t('Delete')}</Button> : null }]} /></Loaded>
+    {drop && <Confirm title={t('Delete this file for good?')} text={drop.filename} label={t('Delete')} onClose={() => setDrop(null)} onConfirm={async () => { await api.del(`/quarantine/${drop.id}`); toast(say('File deleted.')); d.reload(); onDone(); }} />}</>;
 }
 export function Settings() {
   const { can } = useSession(), [q, setQ] = useState('');

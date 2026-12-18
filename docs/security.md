@@ -29,7 +29,22 @@ The **Super Admin** role cannot approve requests or record gate movements. It ca
 
 ## Secrets
 
-`APP_KEY` protects encrypted data, QR codes and audit seals. Keep a copy in the company's password vault, separate from the backups. Without it, a restored system cannot read that data. It cannot be changed later without re-encrypting the data, which is not automated.
+`APP_KEY` protects encrypted data, QR codes and audit seals. Keep a copy in the company's password vault, separate from the backups. Without it, a restored system cannot read that data. Do not change it by hand: use the steps below.
+
+### Changing `APP_KEY`
+
+Change it when someone who should not have it may have seen it. Everyone is stopped for a few minutes.
+
+1. Choose a quiet time. Stop **every** API server: the factory server and the cloud server use the same key.
+2. Take a backup with `npm run db:backup`. It belongs to the old key.
+3. Make a new key: `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`.
+4. On one computer, set `APP_KEY` to the new key, `APP_KEY_OLD` to the old one, and `MONGODB_URI` to an **owner** account. The application's own account may not change audit seals.
+5. Run `npm run key:rotate`. It checks every encrypted value and the whole audit chain, and changes nothing. If it reports an audit record that does not match its seal, stop and find out why first.
+6. Run `npm run key:rotate -- --apply`. If it is interrupted, run it again: it continues where it stopped.
+7. Put the new key on every server, remove `APP_KEY_OLD`, start the servers, and choose **Check integrity** in the audit log.
+8. Take a new backup. Keep the old key in the vault until the last backup made with it is deleted.
+
+People stay signed in, and printed QR codes, authenticator apps and stored contact numbers keep working.
 
 ## Review results
 
@@ -39,7 +54,7 @@ The **Super Admin** role cannot approve requests or record gate movements. It ca
 ## Known limits
 
 - Whoever approves a new account must make sure it is the right person, by asking for the request number.
-- Uploaded files are not scanned for viruses.
+- Uploaded files are scanned for viruses only when `CLAMAV_URL` points to a ClamAV server. Files stored before that are checked afterwards. An infected one goes into quarantine: nobody can open it, an incident is opened, and an administrator can delete it under **Settings, System health**. A file wrongly reported as infected cannot be released; upload a new copy instead.
 - Personal data is kept until a [retention policy](data-retention.md) is agreed.
 - The company has not approved storing its records in MongoDB Atlas.
 

@@ -27,11 +27,17 @@ function clamd(file: Buffer, url: URL, timeoutMs = 15_000): Promise<string> {
   });
 }
 
+/** What the scanner says. `virus` is the name it found, null for a clean file. No answer: undefined. */
+export async function scanFile(file: Buffer): Promise<{ virus: string | null } | undefined> {
+  const answer = await clamd(file, new URL(config.CLAMAV_URL)).catch(() => null);
+  if (answer?.endsWith('OK')) return { virus: null };
+  if (answer?.endsWith('FOUND')) return { virus: answer.replace(/^stream: /, '').replace(/ FOUND$/, '').slice(0, 100) };
+}
 /** Throws when the file is infected, or when a configured scanner gives no clear answer. Does nothing without a scanner. */
 export async function scanUpload(file: Buffer) {
   if (!config.CLAMAV_URL) return { scanned: false as const };
-  const answer = await clamd(file, new URL(config.CLAMAV_URL)).catch(() => null);
-  if (answer?.endsWith('OK')) return { scanned: true as const };
-  if (answer?.endsWith('FOUND')) throw new AppError(422, 'INFECTED', 'This file was refused by the virus scanner.');
+  const found = await scanFile(file);
+  if (found?.virus === null) return { scanned: true as const };
+  if (found) throw new AppError(422, 'INFECTED', 'This file was refused by the virus scanner.');
   throw new AppError(503, 'SCANNER_UNAVAILABLE', 'Files cannot be checked for viruses right now. Try again shortly.');
 }

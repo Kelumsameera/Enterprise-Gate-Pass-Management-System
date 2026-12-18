@@ -4,7 +4,7 @@ import { FIELDS } from '../../../shared/fields.ts';
 import { setTerms } from '../../../shared/i18n.ts';
 import { c } from '../database/db.ts';
 import { SETTINGS } from '../database/reference.ts';
-import { readFile } from './files.ts';
+import { quarantined, readFile } from './files.ts';
 
 type Key<P extends string> = `${P}.${Lowercase<(typeof PASS_TYPES)[number]>}`;
 const perType = <P extends string, T extends z.ZodType>(key: P, type: T) => Object.fromEntries(PASS_TYPES.map((t) => [`${key}.${t.toLowerCase()}`, type])) as Record<Key<P>, T>;
@@ -57,7 +57,7 @@ export async function loadSettings() {
   current = settingsSchema.parse({ ...SETTINGS, ...Object.fromEntries(rows.map((r) => [r._id, r.value])) });
   setTerms(current['language.terms']);
   const id = current['branding.logo'];
-  if (id !== before) { const a = id && (await c.attachments.findOne({ _id: id })); logo = a ? await readFile(a.fileId) : null; }
+  if (id !== before) { const a = id && (await c.attachments.findOne({ _id: id })); logo = a && !(await quarantined(a.fileId)) ? await readFile(a.fileId) : null; }
   return current;
 }
 export const getSettings = () => current;

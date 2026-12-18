@@ -4,9 +4,11 @@ import { translate, type Language } from '../../../shared/i18n.ts';
 import { config } from '../config/config.ts';
 import { c, db, lease, nextId, tx } from '../database/db.ts';
 import { usersWith } from '../services/access.ts';
-import { checkAudit, sealAudit } from '../services/audit.ts';
+import { audit, checkAudit, sealAudit } from '../services/audit.ts';
 import { emit, live } from '../services/events.ts';
+import { readFile, stored } from '../services/files.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
+import { scanFile, scannerConfigured } from '../services/scan.ts';
 import { localTime } from '../services/pdf.ts';
 import { getSettings } from '../services/settings.ts';
 import { eventInfo, expirePasses, holders, lockPass, type Approval } from '../workflows/lifecycle.ts';
@@ -101,6 +103,24 @@ async function approvalReminders() {
     }
   });
 }
+/** Checks files that were stored before a scanner was set up. An infected one goes into quarantine and opens an incident. */
+export const scanStored = () => lease('scan-stored', 600, async () => {
+  if (!scannerConfigured()) return;
+  for (const f of await stored.find({ 'metadata.scan': { $exists: false } }, { projection: { _id: 1 } }).limit(25).toArray()) {
+    const found = await scanFile(await readFile(f._id));
+    if (!found) return; // the scanner does not answer; the next run tries again
+    await tx(async (t) => {
+      const { modifiedCount } = await stored.updateOne({ _id: f._id, 'metadata.scan': { $exists: false } }, { $set: { 'metadata.scan': found.virus ? 'INFECTED' : 'CLEAN', 'metadata.scannedAt': new Date(), ...(found.virus && { 'metadata.virus': found.virus }) } }, t.o);
+      const a = modifiedCount && found.virus ? await c.attachments.findOne({ fileId: f._id }, t.o) : null;
+      if (!a) return;
+      const title = 'Virus found in a stored file', severity = 'HIGH';
+      await t.add('security_incidents', { _id: await nextId('security_incidents'), title, description: `${a.filename}: ${found.virus}`, severity, gateId: null, passId: a.passId ?? null, status: 'OPEN', reportedBy: a.uploadedBy ?? a.userId ?? null, createdAt: new Date(), resolution: null, resolvedBy: null, resolvedAt: null });
+      await emit(t, 'SECURITY_INCIDENT', (await usersWith(t, 'incident.manage')).map((u) => u._id), { title, severity, link: '/incidents' });
+      await audit(t, null, 'attachment.quarantined', 'attachment', a._id, { filename: a.filename, virus: found.virus });
+      await live(t, { topic: 'incidents' });
+    });
+  }
+});
 export const sweep = () => lease('sweep', 120, async () => {
   await expirePasses();
   await returnReminders();
@@ -132,6 +152,7 @@ export function startJobs() {
   every(15, 'audit-seal', sealAudit);
   every(30, 'sweep', sweep);
   every(3600, 'audit-check', auditCheck);
+  every(300, 'scan-stored', scanStored);
 }
 export async function stopJobs() {
   timers.forEach(clearInterval);

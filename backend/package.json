@@ -18,6 +18,7 @@
     "db:role": "node --env-file-if-exists=../.env src/database/check.ts role",
     "db:backup": "node --env-file-if-exists=../.env src/database/backup.ts backup",
     "db:restore": "node --env-file-if-exists=../.env src/database/backup.ts restore",
+    "key:rotate": "node --env-file-if-exists=../.env src/database/rotate-key.ts",
     "users:check": "node --env-file-if-exists=../.env src/database/check.ts users"
   },
   "dependencies": {
