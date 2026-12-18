@@ -18,10 +18,10 @@ Status key: ✅ done and tested on this branch · 🟡 partly done · ⬜ not st
 | No duplicate or concurrent movements | ✅ (existing) | Already enforced by transaction + single-use verification; extra test for a double confirm. |
 | Officers cannot record their own movement | ✅ | `SELF_MOVEMENT`; guardroom too. |
 | Mandatory MFA for privileged admins | ✅ | Production always; admins cannot switch it off. Company announcement needed. |
-| Upload malware-scan integration point | ✅ | `CLAMAV_URL`; fail closed. Quarantine bucket ⬜. |
+| Upload malware-scan integration point | ✅ | `CLAMAV_URL`; fail closed. Files stored earlier are scanned by a job; infected ones are quarantined. |
 | Shared (distributed) limits for gate verify/lookup | ✅ | `sharedLimit` (DB-backed, TTL) for `verify:` and `lookup:`; one counter for all servers. |
 | Cookie/CSP/CSRF/session review | ✅ (review) | No change needed; documented in audit. |
-| Secret management and key rotation doc | 🟡 | `docs/security.md` covers secrets; add `APP_KEY` rotation procedure (re-encrypt MFA secrets and QR payloads) ⬜. |
+| Secret management and key rotation | ✅ | `npm run key:rotate` (dry run first, resumable, proves and reseals the audit chain); steps in `docs/security.md`. |
 
 ## Phase 3 — UI/UX
 | Item | Status |
@@ -30,12 +30,15 @@ Status key: ✅ done and tested on this branch · 🟡 partly done · ⬜ not st
 | Existing: navy/teal theme, dark mode, collapsible sidebar, drawer, breadcrumbs, unread counts, skeleton/empty states, Sinhala font | ✅ (pre-existing) |
 | Searchable nav, toasts audit, keyboard map, contrast pass at 360/390/430 px | ⬜ |
 
-## Phase 4 — Workflows 🟡
+## Phase 4 — Workflows ✅ (one item left out)
 Done: duplicate-as-draft (`POST /passes/:id/duplicate`, all checks run again, requester only); `clientKey` on create
 (unique per requester, also under simultaneous requests); the form treats a 409 on a resent submit as done when the pass is no longer a draft; unsaved-changes warning on the form; approval inbox (filters, counts, time left, review drawer), **Send back** (the pass becomes a
 draft again instead of getting a new `RETURNED` status, so lists, limits and reports needed no new status), escalation checked and limited
 to people who may approve.
-Still ⬜: the rest of this paragraph. Bulk approval does not exist in the system, so there is nothing to block.
+Also done: autosave of unfinished requests (its own encrypted collection `saved_items`, with a version check and a 30-day limit), templates, and the
+"What to do next" list on the dashboard. Left out: an upload progress bar. Bulk approval does not exist in the system, so there is nothing to block.
+
+The original text of this phase:
 
 Employee "next action" dashboard; short vs multi-step forms; server autosave drafts (`PUT /passes/:id` on debounce with
 version check); templates and duplicate-as-draft (`POST /passes/:id/duplicate`); upload progress/retry; idempotency key
@@ -45,28 +48,29 @@ SLA countdown, drawer, return-for-correction status (`RETURNED` → editable dra
 
 ## Phase 5 — Security kiosk 🟡
 Done: **Full screen** button (menus hidden, 52 px controls, Esc leaves) and **Connected / No connection** indicator from
-the live stream and `navigator.onLine`. Still ⬜: direction indicator, on-site test on the real kiosk hardware.
+the live stream and `navigator.onLine`. The direction (Entry or Exit) is shown with the result of every check. Still ⬜: on-site test on the real kiosk hardware.
 
 Full-screen `/gate?kiosk=1` layout, continuous scan (already: scanner keys go to the scan field, camera re-arms),
 connectivity indicator from the live stream, larger touch targets, direction indicator, state colours/sounds (exist).
 
-## Phase 6 — Notifications, reports, administration 🟡
+## Phase 6 — Notifications, reports, administration ✅
 Done: categories, unread filter and search on `/notifications`; settings export without secrets / import with full
 checks, version check and reason / change history; health shows last checked backup (warns after 26 h) and the audit
-chain result (checked daily by a job, or on demand). Still ⬜: web push (needs VAPID keys), saved report filters,
-approval turnaround and incident reports.
+chain result (checked daily by a job, or on demand). Also done: push messages (off until the
+company sets VAPID keys), saved report filters, approval turnaround and incident reports.
 
 Categories and search on `/notifications`, web push (optional, needs VAPID keys from the company), saved report filters,
 approval turnaround and incident reports, settings change history and export without secrets, health page with backup
 and audit-integrity status.
 
 ## Phase 7 — Reliability and performance 🟡
-- Index `{ status, firstGateId, returnDueAt }` for the monitor — ⬜ (current indexes `{status,type}` and
-  `{returnDueAt,status}` are used; measure with `explain` on a production-size copy before adding).
+- Index `{ status, firstGateId, returnDueAt }` for the monitor — measured, not added: with 5,000 active passes at 4
+  gates (60,000 in all) the monitor queries for one gate took 15.1 ms without it and 7.1 ms with it. Too little to pay for one more index today.
 - Factory-local authority and sync model: documented in `docs/hybrid-deployment.md` (one authoritative database,
   movements only on the factory server, fail closed). V2 decisions needed from the company are listed in
   `docs/V2-FINAL-REPORT.md`.
-- Typed DTOs, component splits, bundle analysis — ⬜.
+- Typed answers: `shared/api.ts` for the dashboard, approval inbox and route, saved items, push, reports, quarantine, health and
+  preferences, checked on both sides. 🟡 The other endpoints are still untyped on the pages. Component splits and bundle analysis ⬜.
 
 ## Phase 8 — Testing 🟡
 Backend V2 tests in `backend/tests/v2.test.ts`. Full suite, typecheck, lint, i18n and build run on this branch (results

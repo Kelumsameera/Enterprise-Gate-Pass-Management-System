@@ -34,7 +34,7 @@ Full list with severity in [V2-AUDIT-REPORT.md](V2-AUDIT-REPORT.md). The two cri
 
 ## 3. Migrations and compatibility
 
-No data migration. Added: optional `clientKey` on new passes with a partial unique index `{requesterId, clientKey}` (only where `clientKey` is a string, so old passes are untouched), and collection `system_status` (two documents: `backup`, `audit`; not copied by backups). **On deploy:** run `npm run db:init` (builds the index, creates the collection), then `npm run db:role` and apply its privileges to the Atlas role `gpmsApplication` (`atlas customDbRoles update`); without the new right the health page and the daily audit check get *not authorized*. Approval inbox: `npm run migrate` (part of `db:init`) adds reference migration `006_send_back`, one notification text that is added only if missing; without it a request can be sent back but its requester gets no message. Passes get optional `sentBack` and `approvals[].round`; older records have neither and count as round 1. `GET /approvals` is now ordered by time left (`sort=starts` gives the old order). Earlier changes: no collection, field or index changed. `GET /gate/monitor` returns the same fields plus
+No data migration. The fifth pass adds the collections `saved_items` and `push_devices` (created by `npm run db:init`; both need the role update below) and an optional `push` field on new notifications. Added: optional `clientKey` on new passes with a partial unique index `{requesterId, clientKey}` (only where `clientKey` is a string, so old passes are untouched), and collection `system_status` (two documents: `backup`, `audit`; not copied by backups). **On deploy:** run `npm run db:init` (builds the index, creates the collection), then `npm run db:role` and apply its privileges to the Atlas role `gpmsApplication` (`atlas customDbRoles update`); without the new right the health page and the daily audit check get *not authorized*. Approval inbox: `npm run migrate` (part of `db:init`) adds reference migration `006_send_back`, one notification text that is added only if missing; without it a request can be sent back but its requester gets no message. Passes get optional `sentBack` and `approvals[].round`; older records have neither and count as round 1. `GET /approvals` is now ordered by time left (`sort=starts` gives the old order). Earlier changes: no collection, field or index changed. `GET /gate/monitor` returns the same fields plus
 `counts` and `meta`; `active` is now one page. `POST /gate/verify` adds `serverTime` and `seconds`. New optional env var
 `CLAMAV_URL` (empty = no scanning, as before).
 
@@ -43,7 +43,9 @@ No data migration. Added: optional `clientKey` on new passes with a partial uniq
 - Admin MFA mandatory in production (H1). **Effect on deploy:** administrators without MFA are shown the MFA set-up
   screen at their next sign-in and can do nothing else until it is done.
 - Officers cannot record their own movement (C2).
-- Virus scanning integration point (H3).
+- Virus scanning integration point (H3), with a quarantine for files stored earlier.
+- `APP_KEY` can be changed with `npm run key:rotate`. It stops before any change if the audit chain does not match.
+- Push messages carry only the title, go only to the browser makers' own addresses, and stop at sign-out, suspension or when another person signs in.
 - Reviewed and unchanged: cookies, CSRF, CSP (API and web), session expiry, DB-backed login limits, audit hash chain.
 
 ## 5. Test results (actual, on this machine, 2026-12-17)
@@ -56,6 +58,8 @@ No data migration. Added: optional `clientKey` on new passes with a partial uniq
 | `npm test` (backend, local MongoDB replica set, restricted app role) | Second pass: **106 tests, 102 pass, 0 fail, 4 skipped** (PostgreSQL import tests; PostgreSQL not running). First run of the second pass failed 2: `workflow.test.ts` expects a second simultaneous submit to get 409 (my repeat-safe submit had changed that, so it was reverted and the form handles the 409 instead; assertion untouched), and `backup.test.ts` (the backup writes its status after its snapshot; `system_status` is now in the backup skip list like `leases`, and the test's mirrored skip list was updated to match). First pass: 101/97/0/4. |
 | `backend/tests/v2.test.ts` | 11/11: the 6 first-pass tests plus draft `clientKey` (sequential and simultaneous, per requester), duplicate-as-draft (requester only, new number, future start, same length, no approvals copied, inactive reason refused), notification category/unread/search filters, settings export without secrets / import with unknown-key refusal and version conflict / history, health backup and audit status |
 | Third pass (approval inbox, 2026-12-18) | `npm test`: **111 tests, 107 pass, 0 fail, 4 skipped** (PostgreSQL). New `backend/tests/approval-inbox.test.ts` 5/5. Typecheck and lint exit 0; 1558 texts, 0 missing. Checked in the browser in Sinhala at 1280 and 375 px. Playwright, Chrome and Android phone, full run: 72 passed, 2 failed (the Sinhala manager page, once per project): the new test left a request whose English purpose text the Sinhala check took for an untranslated label. The sample text was changed to the one the other tests use, the check was not; the inbox and all Sinhala tests then passed, **26/26**. The full set was not run again after that change. |
+| Fifth pass (2026-12-18) | `npm test`: **129 tests, 125 pass, 0 fail, 4 skipped** (PostgreSQL). Typecheck and lint exit 0; 1620 texts, 0 missing. New tests: `saved`, `next-steps`, `protection`, `push` and `outage` (28 seconds without any answer from the database: the servers stay up and work again by themselves). The encryption of push messages gives the result printed in RFC 8291. |
+| Fifth pass, Playwright | Chrome: 46 of 46 passed, now also at 360, 390 and 430 px with a contrast check, which found and fixed one unreadable label in dark mode. Edge, Firefox, WebKit, Android phone and tablet: full run in progress when this was written. |
 | `npm run build` | exit 0 |
 | `npx playwright test --project=chrome --project=android-phone` | First pass **72 passed** (8.1 min); after the second pass again **72 passed** (9.9 min), see §5a |
 | Browser review (built-in browser, local dev DB) | Gate: countdown 1:59 → expired state at 0:00 → Scan again → Record Exit → Recorded; monitor in Sinhala with correct counts; employee tab bar in Sinhala at 390 px; 360 px no page overflow. Screenshots in `docs/screenshots/v2/`. |
@@ -79,7 +83,8 @@ in this pass.
 | 20,001 | 361.3 ms | 500 | 500 | 149.8 ms | 50 | 6,667 | 6,667 |
 
 Query plan: `IXSCAN status_1_type_1`. A compound index `{ status, firstGateId, returnDueAt }` is a candidate; not
-added until measured on a production-sized copy.
+added after measuring: on a temporary local database with 60,000 passes, 5,000 of them active at 4 gates, the monitor
+queries for one gate took 15.1 ms without it and 7.1 ms with it (median of 25). The gain is too small to pay for another index now.
 
 ## 7. Screenshots
 
@@ -101,10 +106,18 @@ manual text for the gate screen. Done in the third pass: the approval inbox. Don
 in the submit question of a draft. While a sent-back request is a draft, the
 reports leave it out like any draft; its earlier decisions show again once it is resubmitted. Bulk approval does not exist in the system, so there is nothing to block.
 
-Still open: server autosave of drafts and saved templates; employee next-action dashboard; web push (needs VAPID keys); saved
-report filters, approval turnaround and incident reports; upload quarantine bucket; `APP_KEY` rotation procedure;
-typed DTOs and component splits; the monitor index candidate; browser review of every page per role; Firefox, WebKit,
-Edge and tablet E2E runs; CI history (needs `gh auth`).
+Done in the fifth pass: autosave of unfinished requests and templates; "What to do next" on the dashboard; saved report
+filters; approval turnaround and incident reports; quarantine for infected stored files; `npm run key:rotate`; push messages
+(off until VAPID keys are set); shared types for the most used answers; the monitor index measured (below).
+
+Still open:
+
+- Upload progress bar. Uploads show that they are busy and can be repeated after an error.
+- Typed answers for the other endpoints, splitting large page files, and a bundle analysis.
+- Push messages were tested up to the browser maker's service, which the tests replace. Delivery to a real phone has not been
+  tested, and the service worker was tested only in Chromium browsers (Chrome, Edge, Android size), not in Firefox or Safari.
+- Safari and Android were tested with Playwright's WebKit and a phone-sized Chrome, not on real iPhones or Android phones.
+- CI history (needs `gh auth`), the four PostgreSQL import tests (no PostgreSQL here), and the on-site tests in section 9.
 
 ## 9. Company approvals and hardware tests still needed
 
@@ -114,5 +127,6 @@ Edge and tablet E2E runs; CI history (needs `gh auth`).
    touched. Decide whether it should be deleted or kept.
 4. `gh auth login` so CI failures can be read; recommended branch protection on `main` (require CI, one review, no
    force-push) — not changed.
-5. On-site tests with the real handheld scanners, gate camera, kiosk screen and network loss (see
+5. Push messages: make VAPID keys for production (`npm run push:keys`) and decide the contact address, or leave them off.
+6. On-site tests with the real handheld scanners, gate camera, kiosk screen and network loss (see
    `docs/hardware-verification.md`), now including the countdown and "Scan again".
