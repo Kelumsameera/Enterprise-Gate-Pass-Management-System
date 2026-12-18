@@ -23,6 +23,14 @@
 - Saving the same new request twice (double tap, lost answer) makes one draft. If the answer to Submit is lost, the
   form checks the pass instead of showing an error. The form warns before you leave it with unsaved answers.
 
+**Approvals**
+- The inbox shows how long is left to decide each request and puts the most urgent first. It can be searched, sorted and
+  filtered by late, passed on to me, type and department.
+- **Review** opens everything about a request beside the list.
+- **Send back** asks the requester to correct a request instead of rejecting it. The request keeps its number, documents,
+  history and earlier decisions. After it is submitted again, every level decides again.
+- A late request is now passed on only to people in the chosen role who may approve.
+
 **Gate screen (kiosk)**
 - **Full screen** for gate PCs and tablets, and a **Connected / No connection** sign. With no connection the screen
   says not to let anyone pass and to follow the emergency procedure.
@@ -40,6 +48,9 @@
 **API**
 - `GET /gate/monitor` adds `counts` and `meta` and accepts filters and pages. `active` is now one page (50 by default).
 - `POST /gate/verify` adds `serverTime` and `seconds`.
+- `POST /approvals/:id/decision` accepts `SEND_BACK` with a comment. `GET /approvals` accepts `type`, `departmentId`, `show`
+  and `sort`, searches with `q`, and adds `dueAt`, `escalatedAt`, `round` and the `meta` counts. Its order is now by time left; `sort=starts`
+  gives the order used before. Passes add `sentBack`, and approval steps add `round`, `dueAt` and `escalatedAt`.
 - New: `POST /passes/:id/duplicate`, `GET /settings/export`, `POST /settings/import`, `GET /settings/history`.
   `POST /passes` accepts `clientKey`; `GET /notifications` accepts `category`, `unread` and `q`; `GET /health` adds
   `lastBackupAt`, `backupLate`, `auditCheck`, `virusScanner`.

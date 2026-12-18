@@ -76,7 +76,7 @@ The system tells you about every decision. The pass page shows who decides next.
 
 | The pass says | It means |
 |---|---|
-| Draft | You have not sent it yet |
+| Draft | You have not sent it yet, or the approver sent it back for a correction |
 | Pending executive, Pending manager, Pending approval | Someone still has to decide |
 | Issued or Ready to use | Approved. You can go to the gate |
 | Active | Outside now, or a visitor who is inside |
@@ -102,7 +102,7 @@ The system tells you about every decision. The pass page shows who decides next.
 
 ## If you approve requests
 
-Open **Approvals**, read the request, then choose **Approve** or **Reject**. A rejection needs a reason. Before you decide, the system shows the person's earlier passes. You cannot approve your own request.
+Open **Approvals**, read the request, then choose **Approve**, **Send back** for a correction, or **Reject**. Sending back and rejecting need a reason. Before you decide, the system shows the person's earlier passes. You cannot approve your own request.
 
 ![Requests waiting for a decision](images/en-approvals.webp)
 

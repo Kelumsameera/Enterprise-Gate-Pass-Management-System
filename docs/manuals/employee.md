@@ -44,7 +44,8 @@ Choose your name at the top right, then **My Profile**. You can change your disp
 
 | Question | Answer |
 |---|---|
-| Can I change a submitted request? | No. Cancel it and make a new one |
+| Can I change a submitted request? | Only if the approver sends it back. Otherwise cancel it and make a new one |
+| My request was sent back. What now? | Open it, read what to correct, choose **Edit**, then **Submit request** again. The number stays the same |
 | Why was I refused at the gate? | Usually too early, too late, or the wrong gate. The officer sees the reason |
 | I will be late returning | Tell your manager |
 | I was told about a "guardroom record" | It is for your information. Choose **I have read this** |

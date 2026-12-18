@@ -13,8 +13,8 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 
 | Method | Path | Purpose | Access | Input |
 |---|---|---|---|---|
-| GET | `/approvals` | Requests waiting for my decision, or my past decisions | signed in | ?page, ?pageSize, ?q, ?view |
-| POST | `/approvals/{id}/decision` | Approve or reject an assigned request | signed in | **decision**, comment |
+| GET | `/approvals` | Requests waiting for my decision, the most urgent first, or my past decisions | signed in | ?page, ?pageSize, ?q, ?view, ?type, ?departmentId, ?show, ?sort |
+| POST | `/approvals/{id}/decision` | Approve or reject an assigned request, or send it back to be corrected and submitted again | signed in | **decision**, comment |
 
 ## attachments
 

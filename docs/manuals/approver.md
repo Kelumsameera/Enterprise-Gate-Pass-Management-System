@@ -7,9 +7,14 @@ New here? Start with [how to use the system](../user-guide.md).
 ## Decide on requests
 
 1. Open **Approvals**. The menu shows how many are waiting.
-2. Select the pass number to see the details and documents.
-3. Look at **Earlier passes of this person**: how many, when they left and came back, and whether they were late. The same list appears when you choose Approve or Reject.
-4. Choose **Approve**, or **Reject** with a reason. The requester sees it.
+2. The most urgent request is first. **Decide by** shows the time left, or how late it is. **Late** and **Passed on to me** show only those requests.
+3. Choose **Review** to see the details, items and documents beside the list.
+4. Look at **Earlier passes of this person**: how many, when they left and came back, and whether they were late. The same list appears when you choose Approve or Reject.
+5. Choose **Approve**, **Send back** or **Reject**. The last two need a reason, which the requester sees.
+
+**Send back** is for a request that only needs a correction, such as a wrong time. The requester edits it and submits it again under the same number, and every level decides again. **Reject** ends the request.
+
+A request marked **Passed on** came to you because no one decided in time. The first approver can still decide too.
 
 Usually the executive decides first, then the manager. Goods leaving the factory also need the General Manager, who decides last. You cannot approve your own request, or one made for you.
 

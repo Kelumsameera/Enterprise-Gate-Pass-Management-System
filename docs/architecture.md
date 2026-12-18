@@ -37,6 +37,7 @@ stateDiagram-v2
   [*] --> Draft
   Draft --> Pending: submit
   Pending --> Pending: next approval
+  Pending --> Draft: sent back to correct
   Pending --> Rejected
   Pending --> Issued: last approval, QR created
   Issued --> Active: first movement, return expected

@@ -32,7 +32,9 @@ Status key: ✅ done and tested on this branch · 🟡 partly done · ⬜ not st
 
 ## Phase 4 — Workflows 🟡
 Done: duplicate-as-draft (`POST /passes/:id/duplicate`, all checks run again, requester only); `clientKey` on create
-(unique per requester, also under simultaneous requests); the form treats a 409 on a resent submit as done when the pass is no longer a draft; unsaved-changes warning on the form.
+(unique per requester, also under simultaneous requests); the form treats a 409 on a resent submit as done when the pass is no longer a draft; unsaved-changes warning on the form; approval inbox (filters, counts, time left, review drawer), **Send back** (the pass becomes a
+draft again instead of getting a new `RETURNED` status, so lists, limits and reports needed no new status), escalation checked and limited
+to people who may approve.
 Still ⬜: the rest of this paragraph. Bulk approval does not exist in the system, so there is nothing to block.
 
 Employee "next action" dashboard; short vs multi-step forms; server autosave drafts (`PUT /passes/:id` on debounce with
