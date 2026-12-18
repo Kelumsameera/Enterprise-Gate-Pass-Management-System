@@ -17,7 +17,7 @@ import { and, between, contains, join, list, today } from '../utils/query.ts';
 import { assignedTo, canDecide, respondBy } from '../workflows/approvals.ts';
 import { incident } from '../workflows/movements.ts';
 import { mayComplete, mayCorrect } from '../workflows/vehicles.ts';
-import { eventInfo, holders, issueToken, lockPass, requiresModule, setStatus, submitPass, type Pass } from '../workflows/lifecycle.ts';
+import { eventInfo, holders, issueToken, lockPass, planRoute, requiresModule, setStatus, submitPass, type Pass } from '../workflows/lifecycle.ts';
 
 /** Which gate passes a user may see. Used by every list, detail, report and attachment query. */
 export const visiblePasses = (u: User) => ({ $or: [{ requesterId: u.id }, { status: { $ne: 'DRAFT' }, ...(!can(u, 'pass.view.all') && { $or: [
@@ -250,6 +250,24 @@ route('POST /passes', {
     const first = e.code === 11000 && body.clientKey && (await c.gate_passes.findOne({ requesterId: ctx.user.id, clientKey: body.clientKey }, { projection: { _id: 1 } }));
     if (first) return { id: first._id, repeated: true as const };
     throw e;
+  }),
+});
+
+route('GET /approval-route', {
+  summary: 'Who would decide a request, before it is saved or submitted. A step without people cannot be submitted.', perm: canCreate,
+  query: z.object({ type: z.enum(APPROVAL_TYPES), employeeId: z.coerce.number().int().optional(), hostEmployeeId: z.coerce.number().int().optional() }),
+  handler: ({ user: u, query: q }) => tx(async (t) => {
+    if (!can(u, 'pass.create.' + q.type.toLowerCase())) throw forbidden();
+    requiresModule(q.type);
+    const subjectId = q.type === 'VISITOR' ? q.hostEmployeeId : q.type === 'EMPLOYEE' ? q.employeeId ?? u.employeeId : u.employeeId;
+    if (q.type === 'EMPLOYEE' && subjectId !== u.employeeId && !can(u, 'pass.create.on_behalf')) throw forbidden('You can only request employee passes for yourself.');
+    const e = subjectId && (await c.employees.findOne({ _id: subjectId, status: 'ACTIVE' }, t.o));
+    if (!e) throw invalid('Choose an active employee.');
+    const account = q.type === 'EMPLOYEE' ? await c.users.findOne({ employeeId: e._id }, { ...t.o, projection: { _id: 1 } }) : null;
+    const { steps } = await planRoute(t, { type: q.type, departmentId: e.departmentId, requesterId: u.id, requesterEmployeeId: u.employeeId, subjectUserId: account?._id ?? null,
+      ...(q.type === 'EMPLOYEE' && { employee: { employeeId: e._id } }), ...(q.type === 'VISITOR' && { visitor: { hostEmployeeId: e._id } }) });
+    const people = await c.users.find({ _id: { $in: steps.flatMap((s) => s.assignees) } }, { ...t.o, projection: { displayName: 1 } }).toArray();
+    return { steps: steps.map(({ step, assignees }) => ({ name: (lang() === 'si' && step.nameSi) || step.name, people: assignees.map((id) => people.find((p) => p._id === id)?.displayName ?? '') })) };
   }),
 });
 

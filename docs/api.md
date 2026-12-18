@@ -9,6 +9,12 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 - **Access:** the column shows the permission needed. Records are also limited by department, gate and ownership, so a record outside your scope returns 404.
 - Fields in **bold** are required.
 
+## approval-route
+
+| Method | Path | Purpose | Access | Input |
+|---|---|---|---|---|
+| GET | `/approval-route` | Who would decide a request, before it is saved or submitted. A step without people cannot be submitted. | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor | ?type, ?employeeId, ?hostEmployeeId |
+
 ## approvals
 
 | Method | Path | Purpose | Access | Input |

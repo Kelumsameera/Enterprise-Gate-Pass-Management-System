@@ -72,7 +72,7 @@ export async function setStatus(t: Tx, pass: Pass, to: PassStatus, actor: Actor 
   await live(t, { topic: 'passes', users: [...new Set([...holders(pass), ...(pass.recipients ?? []), ...pass.approvals.flatMap((a) => a.assignees)])], departmentId: pass.departmentId, gateId: pass.gateId });
 }
 
-export const holders = (p: Pass) => [p.requesterId, ...(p.subjectUserId ? [p.subjectUserId] : [])];
+export const holders = (p: Pick<Pass, 'requesterId' | 'subjectUserId'>) => [p.requesterId, ...(p.subjectUserId ? [p.subjectUserId] : [])];
 export const eventInfo = (p: Pass, extra: object = {}) => ({ passId: p._id, passNo: p.passNo, type: p.type, requester: p.requesterName, ...extra });
 
 const revokeTokens = (p: Pass) => { for (const k of p.qr) k.revokedAt ??= new Date(); };
@@ -87,8 +87,11 @@ export const requiresModule = (type: PassType) => {
   if (!getSettings()[`modules.${type.toLowerCase() as 'visitor'}`]) throw invalid('This type of gate pass is turned off.');
 };
 
+/** What decides the route of a request. A preview has only this; a saved pass has more. */
+export type Asked = Pick<Pass, 'type' | 'departmentId' | 'requesterId' | 'requesterEmployeeId' | 'subjectUserId' | 'employee' | 'visitor'>;
+
 /** Finds who decides each step. A person is never asked to approve their own request. */
-async function approverFinder(t: Tx, pass: Pass) {
+async function approverFinder(t: Tx, pass: Asked) {
   const approvers = await usersWith(t, 'approval.decide');
   const departments = new Map((await c.departments.find({}, { ...t.o, projection: { parentId: 1, supervisors: 1 } }).toArray()).map((d) => [d._id, d]));
   const host: number | null = pass.visitor?.hostEmployeeId ?? null, employeeId = pass.employee?.employeeId ?? host ?? pass.requesterEmployeeId;
@@ -128,6 +131,20 @@ export async function activateStep(t: Tx, pass: Pass, approval: Approval, actor:
   await setStatus(t, pass, approval.approverKind === 'EXECUTIVE' ? 'PENDING_EXECUTIVE' : approval.approverKind === 'MANAGER' ? 'PENDING_MANAGER' : 'PENDING_APPROVAL', actor);
 }
 
+/** The steps of a request and who would decide each. A step without anyone has no assignees. Submitting uses the same plan, so a preview cannot differ from it. */
+export async function planRoute(t: Tx, pass: Asked) {
+  const flows = await c.workflows.find({ isActive: true, passType: pass.type, departmentId: { $in: [pass.departmentId, null] } }, t.o).toArray();
+  const flow = flows.find((f) => f.departmentId) ?? flows[0];
+  if (!flow?.steps.length) throw invalid('No approval workflow is configured for this pass type.');
+  const find = await approverFinder(t, pass), excluded = holders(pass), distinct = getSettings()['approval.distinct_approvers'];
+  const steps = flow.steps.map((step: any) => {
+    const assignees = find(step, excluded);
+    if (distinct && assignees.length === 1) excluded.push(assignees[0]);
+    return { step, assignees };
+  });
+  return { workflowId: flow._id as number, steps: steps as { step: any; assignees: number[] }[] };
+}
+
 export async function submitPass(t: Tx, pass: Pass, actor: Actor) {
   if (pass.status !== 'DRAFT') throw conflict('This request was already submitted.');
   requiresModule(pass.type);
@@ -140,17 +157,12 @@ export async function submitPass(t: Tx, pass: Pass, actor: Actor) {
 
   if (pass.type === 'EMPLOYEE') await checkLimit(t, pass.employee!.employeeId, pass.departmentId, pass.startsAt);
 
-  const flows = await c.workflows.find({ isActive: true, passType: pass.type, departmentId: { $in: [pass.departmentId, null] } }, t.o).toArray();
-  const flow = flows.find((f) => f.departmentId) ?? flows[0];
-  if (!flow?.steps.length) throw invalid('No approval workflow is configured for this pass type.');
-  const find = await approverFinder(t, pass), excluded = holders(pass), earlier = pass.approvals.length, round = roundOf(pass.approvals.at(-1)) + (earlier ? 1 : 0);
-  for (const [i, step] of flow.steps.entries()) {
-    const assignees = find(step, excluded);
+  const plan = await planRoute(t, pass), earlier = pass.approvals.length, round = roundOf(pass.approvals.at(-1)) + (earlier ? 1 : 0);
+  for (const [i, { step, assignees }] of plan.steps.entries()) {
     if (!assignees.length) throw invalid('No approver is available for "{step}". Ask an administrator to check the department approvers.', undefined, { step: step.name });
-    pass.approvals.push({ id: await nextId('pass_approvals', 20), workflowId: flow._id, round, stepNo: i + 1, name: step.name, nameSi: step.nameSi ?? null, approverKind: step.approverKind, status: 'WAITING', assignees,
+    pass.approvals.push({ id: await nextId('pass_approvals', 20), workflowId: plan.workflowId, round, stepNo: i + 1, name: step.name, nameSi: step.nameSi ?? null, approverKind: step.approverKind, status: 'WAITING', assignees,
       activatedAt: null, decidedBy: null, onBehalfOf: null, decidedAt: null, comment: null,
       remindAfterHours: step.remindAfterHours, escalateAfterHours: step.escalateAfterHours, escalationRoleId: step.escalationRoleId, remindedAt: null, escalatedAt: null });
-    if (s['approval.distinct_approvers'] && assignees.length === 1) excluded.push(assignees[0]);
   }
   await emit(t, 'PASS_SUBMITTED', holders(pass), eventInfo(pass));
   pass.sentBack = null;
