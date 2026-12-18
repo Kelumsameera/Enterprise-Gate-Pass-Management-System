@@ -11,6 +11,8 @@ import { LanguageSwitch, mark, say, t } from '@/i18n';
 import { ClearNotifications, NotificationList } from './notifications';
 import { Avatar, Button, IconButton } from './ui';
 
+/** The pages people open most are fetched whole in the background; the others only prepare their outline. */
+const ahead = (href: string) => (['/', '/passes', '/passes/new', '/approvals', '/gate', '/monitor'].includes(href) ? true : undefined);
 type Item = [href: string, label: string, icon: IconName, perms?: string[]];
 const NAV: [string, Item[]][] = [
   ['', [['/', mark('Dashboard'), 'home'], ['/passes', mark('Gate passes'), 'pass'], ['/approvals', mark('Approvals'), 'check'], ['/guide', mark('Documentation'), 'book']]],
@@ -51,7 +53,7 @@ function AppShell({ children }: { children: ReactNode }) {
       <nav aria-label={t('Main')}>{NAV.map(([group, items]) => {
         const shown = items.filter(([href, , , p]) => (!p || can(...p)) && (settings.gateMovements || href !== '/gate'));
         return shown.length > 0 && <div key={group}>{group && <h2>{t(group)}</h2>}{shown.map(([href, name, icon]) => { const label = t(name); return (
-          <Link key={href} href={href} title={narrow ? label : undefined} aria-current={(href === '/' ? path === '/' : path === href || path.startsWith(href + '/')) ? 'page' : undefined} onClick={() => setOpen(false)}>
+          <Link key={href} href={href} prefetch={ahead(href)} title={narrow ? label : undefined} aria-current={(href === '/' ? path === '/' : path === href || path.startsWith(href + '/')) ? 'page' : undefined} onClick={() => setOpen(false)}>
             <Icon name={icon} /><span className="label">{label}</span>{href === '/approvals' && pending > 0 && <span className="count" aria-label={t('{pending} waiting', { pending })}>{pending}</span>}</Link>); })}</div>;
       })}</nav>
       <div className="phone"><Language /></div>
@@ -114,7 +116,7 @@ function BottomNav({ path }: { path: string }) {
   const n = useData<any[]>('/notifications?pageSize=1', ['notifications']), unread = n.meta?.unread ?? 0;
   const items: [string, string, IconName, boolean][] = [['/', mark('Home'), 'home', path === '/'], ['/passes', mark('My Passes'), 'pass', path === '/passes' || (path.startsWith('/passes/') && path !== '/passes/new')],
     ['/passes/new', mark('New Pass'), 'plus', path === '/passes/new'], ['/notifications', mark('Notifications'), 'bell', path.startsWith('/notifications')], ['/profile', mark('Profile'), 'user', path.startsWith('/profile')]];
-  return <nav className="tabbar" aria-label={t('Quick links')}>{items.map(([href, label, icon, on]) => <Link key={href} href={href} aria-current={on ? 'page' : undefined} className={href === '/passes/new' ? 'new' : ''}>
+  return <nav className="tabbar" aria-label={t('Quick links')}>{items.map(([href, label, icon, on]) => <Link key={href} href={href} prefetch={ahead(href)} aria-current={on ? 'page' : undefined} className={href === '/passes/new' ? 'new' : ''}>
     <span className="tab-icon"><Icon name={icon} size={22} />{href === '/notifications' && unread > 0 && <span className="dot" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</span>
     <span>{t(label)}{href === '/notifications' && unread > 0 && <span className="sr">, {t('{unread} unread', { unread })}</span>}</span></Link>)}</nav>;
 }

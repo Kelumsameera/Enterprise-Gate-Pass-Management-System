@@ -5,8 +5,17 @@ import { ApiError, request } from '@/services/api';
 
 export type Topic = 'passes' | 'movements' | 'notifications' | 'incidents';
 
+/** Last answers of lists that ask for it, so going back to a page shows it at once while it is refreshed. In memory only, and emptied when the session ends. */
+const kept = new Map<string, { data: any; meta: any }>();
+export const forgetKept = () => kept.clear();
+function keepAnswer(key: string, r: { data: any; meta: any }) {
+  kept.delete(key);
+  kept.set(key, r);
+  if (kept.size > 40) kept.delete(kept.keys().next().value!);
+}
+
 /** Loads data, keeps the last result while refreshing, and reloads when one of the live topics changes. */
-export function useData<T = any>(path: string | null, topics: Topic[] = []) {
+export function useData<T = any>(path: string | null, topics: Topic[] = [], keep = false) {
   const [state, setState] = useState<{ path: string | null; data?: T; meta?: any; error?: ApiError }>({ path: null });
   const [tick, setTick] = useState({ n: 0, live: false });
   const { lang } = useLanguage(); // names and messages from the server follow the language
@@ -16,11 +25,11 @@ export function useData<T = any>(path: string | null, topics: Topic[] = []) {
     if (!path) return;
     const ac = new AbortController();
     request<T>('GET', path, undefined, ac.signal, tick.live).then(
-      (r) => setState({ path, ...r }),
-      (error) => { if (!ac.signal.aborted) setState((s) => ({ ...(s.path === path && s), path, error })); },
+      (r) => { if (keep && !ac.signal.aborted) keepAnswer(lang + path, r); setState({ path, ...r }); },
+      (error) => { if (!ac.signal.aborted) { if (error.status >= 400 && error.status < 500) kept.delete(lang + path); setState((s) => ({ ...(s.path === path && s), path, error })); } },
     );
     return () => ac.abort();
-  }, [path, tick, lang]);
+  }, [path, tick, lang, keep]);
   const key = topics.join();
   useEffect(() => {
     if (!key) return;
@@ -35,7 +44,9 @@ export function useData<T = any>(path: string | null, topics: Topic[] = []) {
     return () => { clearTimeout(timer); window.removeEventListener('gpms-live', on); };
   }, [key, refresh]);
   const same = path?.split('?')[0] === state.path?.split('?')[0];
-  return { data: same ? state.data : undefined, meta: same ? state.meta : undefined, error: state.path === path ? state.error : undefined, loading: !!path && state.path !== path, reload };
+  // Only until the first answer of this page arrives. `loading` stays true, so the page shows that it is refreshing.
+  const old = keep && path && !same ? kept.get(lang + path) : undefined;
+  return { data: same ? state.data : old?.data as T | undefined, meta: same ? state.meta : old?.meta, error: state.path === path ? state.error : undefined, loading: !!path && state.path !== path, reload };
 }
 
 export function useForm<T extends Record<string, any>>(initial: T) {

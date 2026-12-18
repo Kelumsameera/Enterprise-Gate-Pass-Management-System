@@ -24,8 +24,8 @@ const Stat = ({ n, label, href, late, icon }: { n: number; label: string; href?:
 export function Dashboard() {
   const { user, can, settings } = useSession();
   const scan = can('gate.record') && settings.gateMovements, types = useCreatable();
-  const d = useData('/dashboard', ['passes', 'movements', 'incidents']);
-  const mine = useData<any[]>('/passes?mine=true&pageSize=6', ['passes', 'movements']);
+  const d = useData('/dashboard', ['passes', 'movements', 'incidents'], true);
+  const mine = useData<any[]>('/passes?mine=true&pageSize=6', ['passes', 'movements'], true);
   const { data } = d, p = data?.passes, f = data?.flow;
   const usable = mine.data?.filter((x) => (x.status === 'ISSUED' || x.status === 'ACTIVE') && x.type !== 'TEMPORARY_GUARDROOM') ?? [];
   const typeStat = (icon: IconName, type: string, label: string, facts: [string, number, boolean?][]) => <Link className="flow" href={`/passes?type=${type}`}><span className="row"><span className="tile" data-type={type}><Icon name={icon} size={16} /></span><strong>{label}</strong></span>

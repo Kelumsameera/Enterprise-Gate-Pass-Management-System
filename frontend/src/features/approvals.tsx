@@ -79,12 +79,25 @@ export function Steps({ approvals }: { approvals: any[] }) {
       <div className="muted small">{dateTime(a.decidedAt)}</div></div></li>)}</ol>;
 }
 
+/** Who would decide a request, shown before it is submitted. The server checks again on submit. */
+export function ApprovalRoute({ type, employeeId, hostEmployeeId }: { type: string; employeeId?: number | null; hostEmployeeId?: number | null }) {
+  const ready = type === 'VISITOR' ? hostEmployeeId : type === 'EMPLOYEE' ? employeeId : true;
+  const d = useData<{ steps: { name: string; people: string[] }[] }>(ready ? `/approval-route${qs({ type, ...(type === 'EMPLOYEE' && { employeeId }), ...(type === 'VISITOR' && { hostEmployeeId }) })}` : null);
+  if (!ready) return <p className="muted small">{t('Choose the person to meet to see who will approve.')}</p>;
+  if (d.error) return <Alert tone="warn">{d.error.message}</Alert>;
+  if (!d.data) return <p className="muted small">{t('Loading')}</p>;
+  const none = d.data.steps.filter((s) => !s.people.length);
+  return <div className="stack" aria-busy={d.loading}><ol className="steps">{d.data.steps.map((s, i) => <li key={i}><span className={`mark ${s.people.length ? '' : 'bad'}`}>{i + 1}</span>
+    <div className="wrap"><strong>{s.name}</strong><div className="small">{s.people.join(', ') || t('Nobody available')}</div></div></li>)}</ol>
+    {none.length > 0 && <Alert tone="warn">{t('This request cannot be submitted yet, because a step has nobody to approve it. Save it as a draft and ask an administrator to check the approvers.')}</Alert>}</div>;
+}
+
 export function PendingApprovals({ pageSize = 20 }: { pageSize?: number }) {
   const full = pageSize > 5;
   const [q, setQ] = useState<Record<string, string>>({}), [text, setText] = useState(''), [page, setPage] = useState(1), [review, setReview] = useState<any>(null);
   const set = (patch: Record<string, string>) => { setQ((x) => ({ ...x, ...patch })); setPage(1); };
   useEffect(() => { const timer = setTimeout(() => { setQ((x) => ((x.q ?? '') === text.trim() ? x : { ...x, q: text.trim() })); setPage(1); }, 300); return () => clearTimeout(timer); }, [text]);
-  const a = useData<any[]>(`/approvals${qs({ ...q, page, pageSize })}`, ['passes']), n = a.meta?.counts;
+  const a = useData<any[]>(`/approvals${qs({ ...q, page, pageSize })}`, ['passes'], true), n = a.meta?.counts;
   const filtered = !!(q.q || q.type || q.departmentId || q.show);
   return <Loaded of={a}>
     {full && <div className="filters">

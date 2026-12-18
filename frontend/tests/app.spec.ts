@@ -62,7 +62,8 @@ async function issuePass(browser: Browser, purpose: string) {
   await employee.getByLabel('Reason').selectOption('Temporary exit');
   await employee.getByLabel('Purpose').fill(purpose);
   await employee.getByRole('button', { name: 'Submit request' }).click();
-  await expect(employee.getByText('Executive approval').first()).toBeVisible();
+  // The form names the approvers too, so only the number shows that the request went in.
+  await expect(employee.getByRole('heading', { level: 1 })).toContainText('EMP-');
   const passNo = (await employee.getByRole('heading', { level: 1 }).textContent())!;
   await approve(await as(browser, 'executive'), passNo);
   await approve(await as(browser, 'manager'), passNo);
@@ -281,6 +282,22 @@ test('the role window keeps every permission readable', async ({ browser }) => {
     await page.screenshot({ path: `test-results/shots/role-${width}.png` });
     expect(await layoutFaults(page)).toEqual([]);
   }
+});
+
+test('a request shows who will approve it, and warns when a step has nobody', async ({ browser }) => {
+  const page = await as(browser, 'employee'), panel = page.locator('section, .panel').filter({ has: page.getByRole('heading', { name: 'Who will approve' }) }).last();
+  await page.goto('/passes/new?type=RETURNABLE');
+  await expect(panel.getByRole('listitem')).toHaveCount(3);
+  await expect(panel.getByRole('listitem').last()).toContainText('Dev General Manager');
+  // Only the answer is changed here; the rule itself is tested against the real API in approval-route.test.ts.
+  await page.route('**/api/v1/approval-route*', async (r) => { const a = await r.fetch(), body = await a.json(); body.data.steps.at(-1).people = []; await r.fulfill({ response: a, json: body }); });
+  await page.reload();
+  await expect(panel.getByRole('listitem').last()).toContainText('Nobody available');
+  await expect(panel.getByText(/cannot be submitted yet/)).toBeVisible();
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/shots/route-${test.info().project.name}.png` });
+  expect(await layoutFaults(page)).toEqual([]);
+  await page.unroute('**/api/v1/approval-route*');
 });
 
 test('select a person and give a permission', async ({ browser }) => {
@@ -582,6 +599,40 @@ for (const google of [false, true])
     expect(errors).toEqual([]);
     await page.context().close();
   });
+
+test('going back to a list shows it at once while it is refreshed, and the next person never sees it', async ({ browser }) => {
+  const context = await browser.newContext(test.info().project.use as object), page = await context.newPage();
+  const signIn = async (who: string) => {
+    await page.getByLabel('Username').fill(who);
+    await page.getByLabel('Password').fill('DevPassword#2026');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.locator('header.top')).toBeVisible();
+  };
+  const open = async (path: string) => { await page.evaluate((p) => { const a = document.querySelector<HTMLAnchorElement>(`a[href="${p}"]`)!; a.click(); }, path); };
+  const heading = page.getByRole('heading', { level: 1, name: 'Gate passes' }), row = page.getByRole('row', { name: /EMP-/ }).first();
+  await page.goto('/login');
+  await signIn('manager');
+  await open('/passes');
+  await expect(heading).toBeVisible();
+  await expect(row).toBeVisible();
+  await open('/');
+  await expect(page.getByRole('heading', { level: 1, name: /Hello/ })).toBeVisible();
+
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route(/\/api\/v1\/passes(\?|$)/, async (r) => { await held; await r.continue(); });
+  await open('/passes');
+  await expect(heading).toBeVisible();
+  await expect(row).toBeVisible(); // the server has not answered yet
+  await page.evaluate(() => fetch('/api/v1/auth/me').then((r) => r.json()).then((m) => fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': m.data.csrfToken } })).then(() => window.dispatchEvent(new Event('gpms-signed-out'))));
+  await expect(page.getByLabel('Username')).toBeVisible();
+  await signIn('security2'); // returns to the page that was open: the list, still waiting for the server
+  await expect(heading).toBeVisible();
+  await expect(row).toHaveCount(0);
+  release();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await context.close();
+});
 
 test('settings: search, cancel, save with a reason', async ({ browser }) => {
   const page = await as(browser, 'admin');

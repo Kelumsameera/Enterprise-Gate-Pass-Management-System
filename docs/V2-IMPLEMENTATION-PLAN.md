@@ -39,7 +39,7 @@ Still ⬜: the rest of this paragraph. Bulk approval does not exist in the syste
 
 Employee "next action" dashboard; short vs multi-step forms; server autosave drafts (`PUT /passes/:id` on debounce with
 version check); templates and duplicate-as-draft (`POST /passes/:id/duplicate`); upload progress/retry; idempotency key
-on submit (`Idempotency-Key` header stored on the pass); route preview (`GET /workflows/preview`); approval inbox filters,
+on submit (`Idempotency-Key` header stored on the pass); route preview (✅ as `GET /approval-route`); approval inbox filters,
 SLA countdown, drawer, return-for-correction status (`RETURNED` → editable draft, history kept); reminders/escalation in
 `jobs/`; block bulk approval of high-risk types. Supporting documents stay optional.
 

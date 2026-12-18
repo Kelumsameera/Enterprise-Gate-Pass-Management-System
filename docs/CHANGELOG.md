@@ -8,6 +8,10 @@
   department, type, vehicle-ownership and side filters.
 - A security officer can no longer verify or record their own movement, or a guardroom record about themselves.
 
+**Speed**
+- A click on the menu changes the page at once. Lists you opened before are shown immediately and refreshed, and the
+  dashboard is requested while the app is still starting. Kept lists live in memory only and are emptied at sign-out.
+
 **Security**
 - Administrators must use multi-factor sign-in in production and cannot turn it off.
 - Optional virus scanning of uploads with a ClamAV server (`CLAMAV_URL`). Uploads are refused while the scanner is down.
@@ -20,6 +24,8 @@
 **Requests**
 - **Duplicate as draft** copies one of your passes into a new draft that starts soon and lasts as long as the original.
   Everything is checked again, as for a new request.
+- **Who will approve** shows each step and the people who decide it before a request is submitted. If a step has nobody,
+  the form says so at once. The preview and Submit use the same rules.
 - Saving the same new request twice (double tap, lost answer) makes one draft. If the answer to Submit is lost, the
   form checks the pass instead of showing an error. The form warns before you leave it with unsaved answers.
 

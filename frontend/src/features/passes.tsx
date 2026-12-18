@@ -12,7 +12,7 @@ import { useSession } from '@/providers/session';
 import { api, download, qs } from '@/services/api';
 import { dateTime, STATUS, toInput, typeName } from '@/utils/format';
 import { local, say, t } from '@/i18n';
-import { Decide, EarlierPasses, Steps } from './approvals';
+import { ApprovalRoute, Decide, EarlierPasses, Steps } from './approvals';
 import { useCreatable } from './pass-form';
 
 export function PassTable({ rows, busy, short, sort, onSort }: { rows: any[]; busy?: boolean; short?: boolean; sort?: string; onSort?: (s: string) => void }) {
@@ -31,8 +31,8 @@ export function PassTable({ rows, busy, short, sort, onSort }: { rows: any[]; bu
 export function Passes() {
   const params = useSearchParams(), router = useRouter(), { can } = useSession(), create = useCreatable().length > 0;
   const f = Object.fromEntries(params) as Record<string, string>;
-  const list = useData<any[]>('/passes' + qs(f), ['passes', 'movements']);
-  const departments = useData<any[]>('/departments');
+  const list = useData<any[]>('/passes' + qs(f), ['passes', 'movements'], true);
+  const departments = useData<any[]>('/departments', [], true);
   const set = (patch: Record<string, unknown>) => router.replace('/passes' + qs({ ...f, page: '', ...patch }), { scroll: false });
   const [q, setQ] = useState(f.q ?? '');
   const [seen, setSeen] = useState(f.q);
@@ -137,7 +137,7 @@ export function PassView({ id }: { id: string }) {
     </div>
   </div>}</Loaded>
   {action && <ActionForm a={action} onClose={() => setAction(null)} onDone={(text) => { setAction(null); toast(text); d.reload(); qr.reload(); }} />}
-  {ask === 'submit' && <Confirm title={t('Submit this request?')} text={t('It goes to your approvers and can no longer be edited.')} label={t('Submit request')} onConfirm={run('submit', say('Request submitted for approval.'))} onClose={() => setAsk(null)} />}
+  {ask === 'submit' && <Confirm title={t('Submit this request?')} text={<div className="stack"><p>{t('It goes to your approvers and can no longer be edited.')}</p><ApprovalRoute type={p.type} employeeId={p.employee?.employeeId} hostEmployeeId={p.visitor?.hostEmployeeId} /></div>} label={t('Submit request')} onConfirm={run('submit', say('Request submitted for approval.'))} onClose={() => setAsk(null)} />}
   {ask === 'rotate' && <Confirm title={t('Replace the QR code?')} text={t('Any printed or saved copy of the old code stops working.')} label={t('Replace code')} onConfirm={run('qr/rotate', say('QR code replaced.'))} onClose={() => setAsk(null)} />}
   </>;
 }

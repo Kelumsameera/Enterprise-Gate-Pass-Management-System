@@ -11,15 +11,23 @@ export const serverNow = () => Date.now() + clockOffset;
 let csrf = ''; // kept in memory only
 export const setCsrf = (t: string) => { csrf = t; };
 
+/** An answer the page asked for before this code had arrived (see app/layout.tsx). Used once, and only while the page is opening. */
+function early(method: string, path: string): Promise<Response> | undefined {
+  const asked = (window as any).gpmsEarly as Record<string, Promise<Response>> | undefined, found = method === 'GET' && performance.now() < 20_000 ? asked?.[path] : undefined;
+  if (asked) delete asked[path];
+  return found;
+}
+
 export interface Result<T> { data: T; meta: any }
 export async function request<T = any>(method: string, path: string, body?: unknown, signal?: AbortSignal, background = false): Promise<Result<T>> {
   const file = body instanceof Blob;
   let res: Response;
   try {
-    res = await fetch('/api/v1' + path, {
+    res = await (early(method, path) ?? fetch('/api/v1' + path, {
       method, signal, headers: { 'Accept-Language': pageLanguage(), ...(background && { 'X-Background': '1' }), ...(method !== 'GET' && { 'X-CSRF-Token': csrf }), ...(body !== undefined && { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }) },
       body: body === undefined ? undefined : file ? body : JSON.stringify(body),
-    });
+    }));
+    signal?.throwIfAborted();
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new ApiError(0, 'OFFLINE', say('The server cannot be reached. Check the network connection.'));

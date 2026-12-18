@@ -97,10 +97,11 @@ result, so check production once before relying on this alert.
 
 Done in the second pass: duplicate-as-draft, draft `clientKey`, kiosk full screen and connection sign, notification
 categories/search, settings export/import/history, health backup/audit status, database-backed gate limits, EN/SI
-manual text for the gate screen. Done in the third pass: the approval inbox. While a sent-back request is a draft, the
+manual text for the gate screen. Done in the third pass: the approval inbox. Done in the fourth pass: the approval route preview (`GET /approval-route`), on the request form and
+in the submit question of a draft. While a sent-back request is a draft, the
 reports leave it out like any draft; its earlier decisions show again once it is resubmitted. Bulk approval does not exist in the system, so there is nothing to block.
 
-Still open: server autosave of drafts and saved templates; approval route preview; employee next-action dashboard; web push (needs VAPID keys); saved
+Still open: server autosave of drafts and saved templates; employee next-action dashboard; web push (needs VAPID keys); saved
 report filters, approval turnaround and incident reports; upload quarantine bucket; `APP_KEY` rotation procedure;
 typed DTOs and component splits; the monitor index candidate; browser review of every page per role; Firefox, WebKit,
 Edge and tablet E2E runs; CI history (needs `gh auth`).

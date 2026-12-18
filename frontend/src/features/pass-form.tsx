@@ -10,6 +10,7 @@ import { useData, useForm } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, ApiError, request } from '@/services/api';
 import { local, mark, say, t } from '@/i18n';
+import { ApprovalRoute } from './approvals';
 import { Allowance } from './limits';
 import { fromInput, num, toInput, typeName } from '@/utils/format';
 
@@ -72,7 +73,7 @@ const saved = (pass: any) => ({ ...Object.fromEntries((pass?.facts ?? []).map((x
 
 function PassForm({ type, pass }: { type: PassType; pass?: any }) {
   const router = useRouter(), { user, can, settings, toast } = useSession();
-  const reasons = useData<any[]>('/reasons'), gates = useData<any[]>('/gates');
+  const reasons = useData<any[]>('/reasons', [], true), gates = useData<any[]>('/gates', [], true);
   const savedId = useRef<number | null>(pass?.id ?? null); // a retry updates the draft instead of creating another
   const [clientKey] = useState(() => crypto.randomUUID()); // the same request sent twice creates one draft
   const [files, setFiles] = useState<File[]>([]);
@@ -155,6 +156,7 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
       {files.map((x) => <div key={x.name + x.size} className="row">{x.name}<Button variant="plain" onClick={() => setFiles(files.filter((y) => y !== x))}>{t('Remove')}</Button></div>)}
       <Input label={t('Add files')} hint={t('PDF, PNG or JPEG, up to 5 MB each')} type="file" multiple accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = ''; }} />
     </div></Panel>
+    <Panel title={t('Who will approve')}><div className="body"><ApprovalRoute type={type} employeeId={v.employeeId} hostEmployeeId={v.hostEmployeeId} /></div></Panel>
     {type === 'EMPLOYEE' && <Allowance employeeId={v.employeeId} at={fromInput(v.startsAt)} />}
     <Problems f={f} type={type} />
     <div className="actions sticky"><Button onClick={() => void save(false)} disabled={f.busy}>{t('Save draft')}</Button><Button type="submit" variant="primary" busy={f.busy}>{t('Submit request')}</Button></div>

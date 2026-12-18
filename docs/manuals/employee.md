@@ -8,7 +8,8 @@ New here? Start with [how to use the system](../user-guide.md).
 
 1. Sign in and choose **New gate pass**.
 2. Choose what it is for. The page then asks only what that type needs.
-3. Choose **Submit request**, or **Save draft** to finish later.
+3. Check **Who will approve** at the end of the form.
+4. Choose **Submit request**, or **Save draft** to finish later.
 
 | Type | Use it when |
 |---|---|
@@ -46,6 +47,7 @@ Choose your name at the top right, then **My Profile**. You can change your disp
 |---|---|
 | Can I change a submitted request? | Only if the approver sends it back. Otherwise cancel it and make a new one |
 | My request was sent back. What now? | Open it, read what to correct, choose **Edit**, then **Submit request** again. The number stays the same |
+| The form says nobody is available to approve | Choose **Save draft** and tell an administrator or HR. Submit it when they have set an approver |
 | Why was I refused at the gate? | Usually too early, too late, or the wrong gate. The officer sees the reason |
 | I will be late returning | Tell your manager |
 | I was told about a "guardroom record" | It is for your information. Choose **I have read this** |

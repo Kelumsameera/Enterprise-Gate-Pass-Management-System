@@ -6,6 +6,7 @@ import type { PassType } from '@shared/domain';
 import { setTerms, type Language } from '@shared/i18n';
 import { Icon } from '@/components/icons';
 import { Button, Empty, Loading } from '@/components/ui';
+import { forgetKept } from '@/hooks/data';
 import { api, setCsrf, type ApiError } from '@/services/api';
 import { languageChosen, pageLanguage, t, useLanguage } from '@/i18n';
 import type { Tone } from '@/utils/format';
@@ -37,7 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const out = () => router.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
     window.addEventListener('gpms-signed-out', out);
     void refresh();
-    return () => window.removeEventListener('gpms-signed-out', out);
+    return () => { window.removeEventListener('gpms-signed-out', out); forgetKept(); };
   }, [refresh, router]);
 
   const userId = me?.mfaSetupRequired ? undefined : me?.user.id, accent = me?.settings.accent;
