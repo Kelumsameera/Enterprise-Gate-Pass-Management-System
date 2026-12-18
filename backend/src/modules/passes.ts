@@ -14,6 +14,7 @@ import { decrypt, encrypt } from '../utils/crypto.ts';
 import { conflict, forbidden, invalid, notFound } from '../utils/errors.ts';
 import { lang } from '../utils/language.ts';
 import { and, between, contains, join, list, today } from '../utils/query.ts';
+import { forgetUnfinished } from './saved.ts';
 import { assignedTo, canDecide, respondBy } from '../workflows/approvals.ts';
 import { incident } from '../workflows/movements.ts';
 import { mayComplete, mayCorrect } from '../workflows/vehicles.ts';
@@ -238,6 +239,7 @@ async function savePass(t: Tx, ctx: Pick<Ctx, 'user' | 'requestId' | 'ip'>, b: B
       validFrom: null, validUntil: null, submittedAt: null, issuedAt: null, completedAt: null, closedReason: null, overdueNotifiedAt: null, dueSoonNotifiedAt: null,
       movementCount: 0, firstMovementAt: null, lastMovementAt: null, firstGateId: null, createdAt: now, updatedAt: now });
   }
+  if (existing || b.clientKey) await forgetUnfinished(t, u.id, type, existing?._id ?? 0);
   await audit(t, ctx, existing ? 'pass.update' : 'pass.create', 'gate_pass', id, b);
   return { id };
 }

@@ -16,6 +16,7 @@ import './workflows/approvals.ts';
 import './modules/passes.ts';
 import './workflows/movements.ts';
 import './modules/attachments.ts';
+import './modules/saved.ts';
 import './modules/profile.ts';
 import './workflows/guardroom.ts';
 import './workflows/vehicles.ts';

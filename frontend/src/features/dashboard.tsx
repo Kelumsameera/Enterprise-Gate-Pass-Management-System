@@ -21,6 +21,23 @@ const Stat = ({ n, label, href, late, icon }: { n: number; label: string; href?:
   return href ? <Link href={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 };
 
+/** What the person has to do, in words that say what to do. */
+const NEXT: Record<string, { icon: IconName; text: string; act: string; tone?: 'bad' | 'warn' }> = {
+  OVERDUE: { icon: 'alert', text: mark('The return is late. It was due {at}.'), act: mark('Open'), tone: 'bad' },
+  SENT_BACK: { icon: 'loop', text: mark('Sent back for correction: {note}'), act: mark('Correct'), tone: 'warn' },
+  DUE_SOON: { icon: 'clock', text: mark('The return is due by {at}.'), act: mark('Open'), tone: 'warn' },
+  ACKNOWLEDGE: { icon: 'bell', text: mark('Read this guardroom record and confirm it.'), act: mark('Open') },
+  APPROVER_LATE: { icon: 'clock', text: mark('The approver has not answered yet. An answer was expected by {at}.'), act: mark('Open') },
+  UNFINISHED: { icon: 'log', text: mark('You started a request on {at} and did not finish it.'), act: mark('Continue') },
+  DRAFT: { icon: 'log', text: mark('This draft is not submitted yet.'), act: mark('Finish') },
+};
+function NextSteps({ steps }: { steps: any[] }) {
+  if (!steps.length) return null;
+  return <Panel title={t('What to do next')}><ul className="list">{steps.map((s) => { const n = NEXT[s.kind];
+    return <li key={s.kind + s.type + s.passId}><span className="tile" data-type={s.type}><Icon name={n.icon} size={16} /></span><div className="grow wrap"><strong>{s.passNo ?? typeName(s.type)}</strong>{s.title && <span className="muted"> {s.title}</span>}<div className={`small ${n.tone === 'bad' ? 'err' : 'muted'}`}>{t(n.text, { at: dateTime(s.at), note: s.note ?? '' })}</div></div>
+      <LinkButton href={!s.passId ? `/passes/new?type=${s.type}` : s.kind === 'SENT_BACK' ? `/passes/${s.passId}/edit` : `/passes/${s.passId}`}>{t(n.act)}</LinkButton></li>; })}</ul></Panel>;
+}
+
 export function Dashboard() {
   const { user, can, settings } = useSession();
   const scan = can('gate.record') && settings.gateMovements, types = useCreatable();
@@ -34,8 +51,9 @@ export function Dashboard() {
     <div className="hello"><PageHead title={t('Hello, {displayName}', { displayName: user.displayName })}>
       {scan && <LinkButton href="/gate" variant="primary" icon="scan">{t('Scan a pass')}</LinkButton>}
       {types.length > 0 && <LinkButton href="/passes/new" variant={scan ? '' : 'primary'} icon="plus">{t('New gate pass')}</LinkButton>}
-    </PageHead>{data && <p>{data.approvals.pending > 0 ? <Link href="/approvals">{t('{n} requests are waiting for your decision.', { n: data.approvals.pending })}</Link> : usable.length > 0 ? t('Your gate pass is ready to use.') : t('Nothing is waiting for you.')}</p>}</div>
+    </PageHead>{data && <p>{data.approvals.pending > 0 ? <Link href="/approvals">{t('{n} requests are waiting for your decision.', { n: data.approvals.pending })}</Link> : data.next?.length > 0 ? t('The list below shows what to do next.') : usable.length > 0 ? t('Your gate pass is ready to use.') : t('Nothing is waiting for you.')}</p>}</div>
     <Loaded of={d}>{data && <div className="stack">
+      <NextSteps steps={data.next ?? []} />
       {usable.length > 0 && <section aria-label={t('Show at the gate')} className="ready">{usable.slice(0, 3).map((x) => <Link key={x.id} href={`/passes/${x.id}`} className="slip plain" data-type={x.type}><div className="slip-main"><div className="row"><PassTypeLabel type={x.type} /><span className="grow" /><StatusBadge status={x.status} overdue={x.overdue} /></div><h2>{x.passNo}</h2><div className="muted small">{x.reasonName}, {dateTime(x.startsAt)}</div><span className="show"><Icon name="scan" size={16} />{t('Show at the gate')}</span></div></Link>)}</section>}
       {types.length > 1 && <nav className="quick" aria-label={t('New gate pass')}>{types.map((k) => <Link key={k} href={`/passes/new?type=${k}`}><span className="tile" data-type={k}><Icon name={TYPE_ICON[k]} size={18} /></span>{typeName(k)}</Link>)}</nav>}
       {p && <div className="stats">

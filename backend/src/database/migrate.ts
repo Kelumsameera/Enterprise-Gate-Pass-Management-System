@@ -52,6 +52,7 @@ const INDEXES: Partial<Record<Name, IndexDescription[]>> = {
   audit_seals: [u({ logId: 1 })],
   legal_holds: i({ passId: 1 }),
   rate_limits: [ttl('expiresAt')],
+  saved_items: [u({ userId: 1, kind: 1, type: 1, passId: 1, name: 1 }), ttl('expiresAt')],
 };
 
 const FILES = ['files.files', 'files.chunks'];
@@ -158,6 +159,7 @@ export async function migrate(withReference = true, later: string[] = []) {
   }
   for (const f of FILES) if (!have.has(f)) await database.createCollection(f);
   await database.collection('files.files').createIndex({ filename: 1, uploadDate: 1 });
+  await database.collection('files.files').createIndex({ 'metadata.scan': 1 });
   await database.collection('files.chunks').createIndex({ files_id: 1, n: 1 }, { unique: true });
   const applied: string[] = [];
   if (withReference) for (const [_id, run] of REFERENCE) if (!later.includes(_id) && !(await c.database_migrations.findOne({ _id }))) {

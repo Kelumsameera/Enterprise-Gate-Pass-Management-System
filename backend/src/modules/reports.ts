@@ -123,6 +123,18 @@ const REPORTS: Record<string, Report> = {
     columns: [['step', 'Approval step'], ['approver', 'Approver'], ['decisions', 'Decisions', 'number'], ['averageMinutes', 'Average (min)', 'number'], ['longestMinutes', 'Longest (min)', 'number']],
     stages: () => [],
   },
+  'approval-turnaround': {
+    title: 'Approval turnaround', filters: ['from', 'to', 'type', 'departmentId'], chart: ['department', 'averageHours', 'longestHours'], from: 'gate_passes', short: true,
+    match: (f, u) => passes(u, f, between('submittedAt', f.from, f.to), { submittedAt: { $ne: null }, 'approvals.decidedAt': { $type: 'date' }, status: { $nin: PENDING_STATUSES } }),
+    columns: [['department', 'Department'], ['type', 'Type', 'code'], ['requests', 'Requests decided', 'number'], ['averageHours', 'Average (hours)', 'number'], ['longestHours', 'Longest (hours)', 'number'], ['lateSteps', 'Steps answered late', 'number'], ['sentBack', 'Sent back', 'number'], ['rejected', 'Rejected', 'number']],
+    // From submitting to the last decision. A late step took longer than the hours set in the workflow.
+    stages: () => [{ $set: { hours: { $divide: [{ $subtract: [{ $max: '$approvals.decidedAt' }, '$submittedAt'] }, 3600_000] }, late: { $size: { $filter: { input: '$approvals', as: 'a', cond: { $and: [
+      { $ne: [{ $ifNull: ['$$a.decidedAt', null] }, null] }, { $ne: [{ $ifNull: ['$$a.activatedAt', null] }, null] }, { $gt: [{ $ifNull: ['$$a.escalateAfterHours', '$$a.remindAfterHours'] }, 0] },
+      { $gt: [{ $subtract: ['$$a.decidedAt', '$$a.activatedAt'] }, { $multiply: [{ $ifNull: ['$$a.escalateAfterHours', '$$a.remindAfterHours'] }, 3600_000] }] }] } } } },
+      back: { $size: { $filter: { input: '$approvals', as: 'a', cond: { $eq: ['$$a.status', 'SENT_BACK'] } } } } } }, { $match: { hours: { $gte: 0 } } },
+    { $group: { _id: { d: '$departmentId', type: '$type' }, requests: { $sum: 1 }, avg: { $avg: '$hours' }, max: { $max: '$hours' }, lateSteps: { $sum: '$late' }, sentBack: { $sum: '$back' }, rejected: count({ $eq: ['$status', 'REJECTED'] }) } },
+    ...join('departments', '_id.d', 'department'), { $set: { type: '$_id.type', averageHours: { $round: ['$avg', 1] }, longestHours: { $round: ['$max', 1] } } }],
+  },
   approvals: {
     title: 'Approval history', filters: ['from', 'to', 'type', 'departmentId'], from: 'gate_passes', short: true, match: (f, u) => passes(u, f, { approvals: { $elemMatch: { decidedAt: { $ne: null }, ...between('decidedAt', f.from, f.to) } } }),
     columns: [['decidedAt', 'Time', 'time'], ['passNo', 'Pass no.'], ['type', 'Type', 'code'], ['step', 'Approval step'], ['approver', 'Approver'], ['result', 'Decision', 'code'], ['comment', 'Comment']],
@@ -141,6 +153,13 @@ const REPORTS: Record<string, Report> = {
     title: 'Security incidents', perm: 'incident.manage', filters: ['from', 'to', 'gateId'], from: 'security_incidents', match: (f) => and([between('createdAt', f.from, f.to), f.gateId && { gateId: f.gateId }]),
     columns: [['createdAt', 'Reported', 'time', 'createdAt'], ['severity', 'Severity', 'code', 'severity'], ['title', 'Title', '', 'title'], ['description', 'Description'], ['gate', 'Gate'], ['reporter', 'Reported by'], ['status', 'Status', 'code', 'status'], ['resolution', 'Resolution']],
     joins: [['gates', 'gateId', 'gate'], ['users', 'reportedBy', 'reporter', 'displayName']],
+  },
+  'incident-summary': {
+    title: 'Security incidents by gate', perm: 'incident.manage', filters: ['from', 'to', 'gateId'], chart: ['gate', 'total', 'open'], from: 'security_incidents', short: true, match: (f) => and([between('createdAt', f.from, f.to), f.gateId && { gateId: f.gateId }]),
+    columns: [['gate', 'Gate'], ['total', 'Total', 'number'], ['open', 'Open', 'number'], ['high', 'High', 'number'], ['medium', 'Medium', 'number'], ['low', 'Low', 'number'], ['averageHours', 'Average time to resolve (hours)', 'number'], ['latest', 'Latest', 'time']],
+    stages: () => [{ $group: { _id: { $ifNull: ['$gateId', null] }, total: { $sum: 1 }, open: count({ $eq: ['$status', 'OPEN'] }), high: count({ $eq: ['$severity', 'HIGH'] }), medium: count({ $eq: ['$severity', 'MEDIUM'] }), low: count({ $eq: ['$severity', 'LOW'] }),
+      avg: { $avg: { $cond: [{ $eq: ['$status', 'RESOLVED'] }, { $divide: [{ $subtract: ['$resolvedAt', '$createdAt'] }, 3600_000] }, null] } }, latest: { $max: '$createdAt' } } }, ...join('gates', '_id', 'gate'), { $set: { averageHours: { $round: ['$avg', 1] } } }],
+    row: (r) => ({ ...r, gate: r.gate ?? tr('No gate') }),
   },
   audit: {
     title: 'Audit log', perm: 'audit.view', filters: ['from', 'to'], from: 'audit_logs', match: (f) => between('createdAt', f.from, f.to) || {},
@@ -172,7 +191,7 @@ async function run(key: string, r: Report, f: Filters, u: User, sort: string | u
 }
 
 /** Where a report is found in the list. */
-const group = (key: string) => /vehicle|distance|journey|meter/.test(key) ? 'Vehicles and distance' : /returnable|scrap|shipments/.test(key) ? 'Goods' : /^(audit|incidents|deliveries)$/.test(key) ? 'Security and system' : /movements|guardroom|gates/.test(key) ? 'Movements' : 'Requests and approvals';
+const group = (key: string) => /vehicle|distance|journey|meter/.test(key) ? 'Vehicles and distance' : /returnable|scrap|shipments/.test(key) ? 'Goods' : /^(audit|incidents|incident-summary|deliveries)$/.test(key) ? 'Security and system' : /movements|guardroom|gates/.test(key) ? 'Movements' : 'Requests and approvals';
 route('GET /reports', {
   summary: 'Reports available to me', perm: 'report.view',
   handler: ({ user }) => Object.entries(REPORTS).filter(([, r]) => allowed(user, r)).map(([key, r]) => ({ key, group: tr(group(key)), title: tr(r.title), filters: r.filters })),

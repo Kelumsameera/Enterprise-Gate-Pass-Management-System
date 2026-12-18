@@ -7,6 +7,7 @@ import { useData } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, download, qs } from '@/services/api';
 import { local, mark, say, t } from '@/i18n';
+import { SaveAs } from './saved';
 import { dateTime, localDate, STATUS, typeName, words } from '@/utils/format';
 
 const PERIODS = [['0', mark('Today')], ['6', mark('Last 7 days')], ['30', mark('Last 31 days')], ['month', mark('This month')], ['all', mark('All dates')], ['custom', mark('Custom')]] as const;
@@ -21,16 +22,21 @@ export function Reports() {
   const list = useData<any[]>('/reports'), departments = useData<any[]>('/departments'), gates = useData<any[]>('/gates');
   const [key, setKey] = useState('movements'), [period, setPeriod] = useState('6');
   const [q, setQ] = useState<Record<string, any>>(() => ({ page: 1, dir: 'desc', ...range('6') }));
+  const kept = useData<any[]>('/saved?kind=REPORT'), [keptId, setKeptId] = useState(''), [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(''), [language, setLanguage] = useState('');
   const d = useData<any[]>(`/reports/${key}` + qs(q)), m = d.meta;
   const filters: string[] = list.data?.find((r) => r.key === key)?.filters ?? [];
-  const set = (p: object) => setQ({ ...q, page: 1, ...p });
+  const set = (p: object) => { setKeptId(''); setQ({ ...q, page: 1, ...p }); };
+  /** A saved "last 7 days" means the last 7 days of today, not of the day it was saved. */
+  const open = (id: string) => { setKeptId(id); const x = kept.data?.find((y) => String(y.id) === id); if (!x) return; const { period: p = '6', ...rest } = x.data; setKey(x.type); setPeriod(p); setQ({ dir: 'desc', ...rest, page: 1, ...(p !== 'custom' && range(p)) }); };
+  const forget = () => api.del(`/saved/${keptId}`).then(() => { setKeptId(''); kept.reload(); toast(say('Saved filters deleted.')); }, (e) => toast(e.message, 'bad'));
   const groups = [...new Set((list.data ?? []).map((r) => r.group as string))].map((g) => [g, list.data!.filter((r) => r.group === g).map((r) => [r.key, r.title] as [string, string])] as const);
   const save = async (format: string) => { setBusy(format); await download(`/reports/${key}` + qs({ ...q, page: '', format, language })).catch((e) => toast(e.message, 'bad')); setBusy(''); };
   return <><PageHead title={t('Reports')}>{can('report.export') && (['xlsx', 'pdf', 'csv'] as const).map((x) => <Button key={x} busy={busy === x} onClick={() => save(x)}>{{ xlsx: t('Excel'), pdf: 'PDF', csv: 'CSV' }[x]}</Button>)}<Button onClick={() => window.print()}>{t('Print')}</Button></PageHead>
     <div className="stack"><Panel><div className="filters">
-      <Select label={t('Report')} wide groups={groups} options={[]} value={key} onChange={(e) => { setKey(e.target.value); setQ({ page: 1, dir: 'desc', from: q.from, to: q.to }); }} />
-      <Select label={t('Period')} options={PERIODS.map(([k, l]) => [k, t(l)])} value={period} onChange={(e) => { setPeriod(e.target.value); if (e.target.value !== 'custom') set(range(e.target.value)); }} />
+      {!!kept.data?.length && <Select label={t('My saved filters')} empty={t('Choose')} options={kept.data.filter((x) => list.data?.some((r) => r.key === x.type)).map((x) => [x.id, x.name])} value={keptId} onChange={(e) => open(e.target.value)} />}
+      <Select label={t('Report')} wide groups={groups} options={[]} value={key} onChange={(e) => { setKey(e.target.value); setKeptId(''); setQ({ page: 1, dir: 'desc', from: q.from, to: q.to }); }} />
+      <Select label={t('Period')} options={PERIODS.map(([k, l]) => [k, t(l)])} value={period} onChange={(e) => { setPeriod(e.target.value); setKeptId(''); if (e.target.value !== 'custom') set(range(e.target.value)); }} />
       {period === 'custom' && <><DateInput kind="date" label={t('From')} value={q.from ?? ''} onChange={(e) => set({ from: e.target.value })} /><DateInput kind="date" label={t('To')} value={q.to ?? ''} onChange={(e) => set({ to: e.target.value })} /></>}
       {can('report.export') && <Select label={t('Language of the file')} empty={t('Usual')} options={[['en', 'English'], ['si', 'සිංහල'], ['both', t('Both')]]} value={language} onChange={(e) => setLanguage(e.target.value)} />}
       {filters.includes('type') && <Select label={t('Pass type')} empty={t('All')} options={PASS_TYPES.map((k) => [k, typeName(k)])} value={q.type ?? ''} onChange={(e) => set({ type: e.target.value })} />}
@@ -39,7 +45,9 @@ export function Reports() {
       {filters.includes('ownership') && <Select label={t('Vehicle Ownership Type')} empty={t('All')} options={[['COMPANY_VEHICLE', t('Company Vehicle')], ['HIRED_VEHICLE', t('Hired Vehicle')]]} value={q.ownership ?? ''} onChange={(e) => set({ ownership: e.target.value })} />}
       {filters.includes('vehicle') && <Input label={t('Vehicle Registration Number')} value={q.vehicle ?? ''} onChange={(e) => set({ vehicle: e.target.value })} />}
       {filters.includes('status') && <Select label={t('Status')} empty={t('All')} options={PASS_STATUSES.filter((s) => s !== 'DRAFT').map((s) => [s, t(STATUS[s][0])])} value={q.status ?? ''} onChange={(e) => set({ status: e.target.value })} />}
+      {keptId ? <Button onClick={forget}>{t('Delete saved filters')}</Button> : <Button icon="plus" onClick={() => setNaming(true)}>{t('Save these filters')}</Button>}
     </div>
+    {naming && <SaveAs kind="REPORT" type={key} data={{ ...q, period }} title={t('Save these filters')} label={t('Name')} done={say('Filters saved.')} onClose={() => setNaming(false)} onSaved={(id) => { kept.reload(); setKeptId(String(id)); }} />}
     <Loaded of={d}>{m?.columns && <>{m.sum?.value != null && <div className="total">{t('Total')}: {m.sum.label}<b className="num">{m.sum.value.toLocaleString('en')}</b></div>}<Table caption={m.title} busy={d.loading} rows={d.data ?? []} empty={t('No records for this period.')} sort={{ key: q.sort ?? m.sort, dir: q.dir }}
       onSort={(sort) => set({ sort, dir: (q.sort ?? m.sort) === sort && q.dir === 'desc' ? 'asc' : 'desc' })}
       columns={m.columns.map((c: any) => ({ label: c.label, sort: c.sort, right: c.kind === 'number', render: (r: any) => (c.kind === 'time' ? dateTime(r[c.key]) : c.kind === 'code' && r[c.key] ? words(r[c.key]) : r[c.key]) }))} /><Pager meta={m} onPage={(page) => setQ({ ...q, page })} /></>}</Loaded></Panel>

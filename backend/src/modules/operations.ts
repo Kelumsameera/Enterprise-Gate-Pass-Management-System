@@ -6,10 +6,11 @@ import { config } from '../config/config.ts';
 import { c, connections, database, db, nextId, row, tx } from '../database/db.ts';
 import { can, openApi, pageQuery, route } from '../middleware/route.ts';
 import { sharedLimit } from '../middleware/rate-limit.ts';
-import { loadSession } from '../middleware/session.ts';
+import { loadSession, type User } from '../middleware/session.ts';
 import { usersWith } from '../services/access.ts';
 import { audit, checkAudit, unsealed } from '../services/audit.ts';
 import { emit, live, liveClients, subscribe } from '../services/events.ts';
+import { stored } from '../services/files.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
 import { scannerConfigured } from '../services/scan.ts';
 import { googleConfigured } from '../services/google.ts';
@@ -17,7 +18,7 @@ import { getLogo, getSettings, settingsSchema, settingsVersion } from '../servic
 import { AppError, conflict, forbidden, invalid, notFound } from '../utils/errors.ts';
 import { localName, tr } from '../utils/language.ts';
 import { and, between, contains, day, join, list, mustExist, today } from '../utils/query.ts';
-import { assignedTo } from '../workflows/approvals.ts';
+import { assignedTo, respondBy } from '../workflows/approvals.ts';
 
 // --- Live updates ----------------------------------------------------------------
 route('GET /events', {
@@ -114,6 +115,26 @@ route('POST /incidents/:id/resolve', {
 const when = (...all: object[]) => ({ $sum: { $cond: [{ $and: all }, 1, 0] } });
 const is = (field: string, ...values: unknown[]) => ({ $in: ['$' + field, values] });
 
+interface NextStep { kind: 'OVERDUE' | 'SENT_BACK' | 'DUE_SOON' | 'ACKNOWLEDGE' | 'DRAFT' | 'UNFINISHED' | 'APPROVER_LATE'; type: string; passId: number | null; passNo: string | null; title: string | null; at: Date | null; note: string | null }
+/** What this person has to do themselves, the most urgent first. */
+async function nextSteps(u: User): Promise<NextStep[]> {
+  const now = Date.now(), soon = now + getSettings()['pass.due_soon_minutes'] * 60_000, fields = { passNo: 1, type: 1, title: 1, status: 1, returnDueAt: 1, returnRequired: 1, sentBack: 1, approvals: 1, updatedAt: 1, createdAt: 1, requesterId: 1 };
+  const [passes, records, unfinished] = await Promise.all([
+    c.gate_passes.find({ $or: [{ requesterId: u.id }, ...(u.employeeId ? [{ 'employee.employeeId': u.employeeId }] : [])], status: { $in: ['DRAFT', 'ACTIVE', ...PENDING_STATUSES] }, type: { $ne: 'TEMPORARY_GUARDROOM' } }, { projection: fields }).sort({ _id: -1 }).limit(100).toArray(),
+    c.gate_passes.find({ type: 'TEMPORARY_GUARDROOM', recipients: u.id, 'acknowledged.userId': { $ne: u.id }, status: { $ne: 'CANCELLED' }, createdAt: { $gt: new Date(now - 30 * 86_400_000) } }, { projection: fields }).sort({ _id: -1 }).limit(5).toArray(),
+    c.saved_items.find({ userId: u.id, kind: 'DRAFT', passId: 0 }, { projection: { type: 1, updatedAt: 1 } }).sort({ updatedAt: -1 }).toArray()]);
+  const step = (kind: NextStep['kind'], p: any, at: Date | null, note: string | null = null): NextStep => ({ kind, type: p.type, passId: p._id, passNo: p.passNo, title: p.title, at, note });
+  const steps = passes.flatMap((p): NextStep[] => {
+    if (p.status === 'DRAFT') return p.requesterId !== u.id ? [] : [p.sentBack ? step('SENT_BACK', p, p.sentBack.at, p.sentBack.note) : step('DRAFT', p, p.createdAt)];
+    if (p.status === 'ACTIVE') return !p.returnRequired || !p.returnDueAt || p.returnDueAt.getTime() > soon ? [] : [step(p.returnDueAt.getTime() < now ? 'OVERDUE' : 'DUE_SOON', p, p.returnDueAt)];
+    const a = p.approvals.find((x: any) => x.status === 'PENDING'), due = a && respondBy(a);
+    return due && due.getTime() < now ? [step('APPROVER_LATE', p, due)] : [];
+  });
+  const order: NextStep['kind'][] = ['OVERDUE', 'SENT_BACK', 'DUE_SOON', 'ACKNOWLEDGE', 'APPROVER_LATE', 'UNFINISHED', 'DRAFT'];
+  return [...steps, ...records.map((p) => step('ACKNOWLEDGE', p, p.createdAt)), ...unfinished.map((x): NextStep => ({ kind: 'UNFINISHED', type: x.type, passId: null, passNo: null, title: null, at: x.updatedAt, note: null }))]
+    .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).slice(0, 6);
+}
+
 route('GET /dashboard', {
   summary: 'Role-based summary. Sections appear only for permissions held.',
   handler: async ({ user }) => {
@@ -124,7 +145,8 @@ route('GET /dashboard', {
     const sum = (value: object, ...cond: object[]) => ({ $sum: { $cond: [{ $and: cond }, value, 0] } }), type = (t: string) => is('type', t), owner = (o: string) => is('details.ownership', o), km = { $ifNull: ['$meter.distance', 0] };
     const line = (value: object, t: string, ...cond: object[]) => sum({ $sum: { $map: { input: '$items', in: value } } }, type(t), ...cond), used = is('status', 'ISSUED', 'ACTIVE', 'COMPLETED');
     const goneOut = { $gt: ['$movementCount', 0] };
-    const [mine, pending, passes, moved, byType, admin, security, flow, guardroom] = await Promise.all([
+    const [next, mine, pending, passes, moved, byType, admin, security, flow, guardroom] = await Promise.all([
+      nextSteps(user),
       one('gate_passes', { $or: [{ requesterId: user.id }, ...(user.employeeId ? [{ 'employee.employeeId': user.employeeId, status: { $ne: 'DRAFT' } }] : [])] },
         { pending: when(is('status', ...PENDING_STATUSES)), issued: when(is('status', 'ISSUED')), active: when(is('status', 'ACTIVE')), drafts: when(is('status', 'DRAFT')) }),
       c.gate_passes.countDocuments(assignedTo(user)),
@@ -153,7 +175,7 @@ route('GET /dashboard', {
       const d = new Date(firstDay.getTime() + i * 86_400_000 + 5.5 * 3600_000).toISOString().slice(0, 10), m = moved.find((x) => x._id === d);
       return { day: d, entries: m?.entries ?? 0, exits: m?.exits ?? 0 };
     });
-    return { mine, approvals: { pending }, passes: passes || null, trend: trend || null, byType: byType || null, admin: admin || null, security: security || null, flow: flow || null, guardroom: guardroom.map(row) };
+    return { next, mine, approvals: { pending }, passes: passes || null, trend: trend || null, byType: byType || null, admin: admin || null, security: security || null, flow: flow || null, guardroom: guardroom.map(row) };
   },
 });
 
@@ -245,12 +267,12 @@ route('GET /health', {
     const start = performance.now();
     await database.command({ ping: 1 });
     const databaseMs = Math.round((performance.now() - start) * 10) / 10;
-    const [stats, queuedEvents, failedDeliveries, waiting, failures] = await Promise.all([database.stats(), c.app_events.countDocuments({ processedAt: null }), c.notifications.countDocuments({ 'email.status': 'FAILED' }), unsealed(1000),
+    const [notScanned, quarantined, stats, queuedEvents, failedDeliveries, waiting, failures] = await Promise.all([stored.countDocuments({ 'metadata.scan': { $exists: false } }), stored.countDocuments({ 'metadata.scan': 'INFECTED' }), database.stats(), c.app_events.countDocuments({ processedAt: null }), c.notifications.countDocuments({ 'email.status': 'FAILED' }), unsealed(1000),
       c.notifications.find({ 'email.lastError': { $type: 'string' } }, { projection: { title: 1, email: 1 } }).sort({ createdAt: -1 }).limit(10).toArray()]);
     const status = Object.fromEntries((await c.system_status.find().toArray()).map(({ _id, ...s }) => [_id, s]));
     const backupAge = status.backup ? Date.now() - status.backup.at.getTime() : null;
     return { databaseBytes: stats.storageSize + stats.indexSize, queuedEvents, failedDeliveries, unsealedAudit: waiting.length, failures: failures.map(({ email, ...n }) => ({ ...row(n), ...email })),
-      databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(), virusScanner: scannerConfigured(),
+      databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(), virusScanner: scannerConfigured(), notScanned, quarantined,
       deploymentMode: config.DEPLOYMENT_MODE, gateMovements: config.gateMovements,
       lastBackupAt: status.backup?.at ?? null, backupLate: backupAge === null || backupAge > 26 * 3_600_000, auditCheck: status.audit ?? null };
   },

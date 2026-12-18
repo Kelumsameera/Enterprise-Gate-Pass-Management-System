@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PASS_TYPES, vehicleKey, type PassType } from '@shared/domain';
 import { applies, FIELDS, ITEM_FIELDS, scrapLine, type Field } from '@shared/fields';
 import { Icon, TYPE_ICON } from '@/components/icons';
@@ -12,6 +12,7 @@ import { api, ApiError, request } from '@/services/api';
 import { local, mark, say, t } from '@/i18n';
 import { ApprovalRoute } from './approvals';
 import { Allowance } from './limits';
+import { moved, SaveAs, TemplatePicker, useUnfinished } from './saved';
 import { fromInput, num, toInput, typeName } from '@/utils/format';
 
 const later = (m: number) => toInput(new Date(Math.ceil((Date.now() + m * 60_000) / 300_000) * 300_000));
@@ -85,14 +86,7 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
     items: pass?.items?.length ? pass.items.map((i: any) => ({ ...blankItem(type), ...Object.fromEntries(Object.entries(i).map(([k, x]) => [k, x ?? ''])) })) : [blankItem(type)],
   });
   const v = f.values, reason = reasons.data?.find((r) => r.id === Number(v.reasonId));
-  // Leaving the page with unsaved answers asks first. Saving clears the warning.
-  const dirty = useRef(false), shown0 = useRef(true);
-  useEffect(() => { if (shown0.current) shown0.current = false; else dirty.current = true; }, [f.values]);
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (dirty.current) e.preventDefault(); };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
+  const unfinished = useUnfinished(type, savedId, v, f.set), templates = useData<any[]>(pass ? null : `/saved?kind=TEMPLATE&type=${type}`), [naming, setNaming] = useState(false);
   const company = v.ownership === 'COMPANY_VEHICLE', answers = company ? { ...v, trip: 'RETURNS' } : v;
   const returns = ['VISITOR', 'VEHICLE', 'RETURNABLE'].includes(type) || (type === 'EMPLOYEE' && (reason?.returnRequired ?? true));
   const [start, end] = times(type, answers);
@@ -104,12 +98,13 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
   const sale = type === 'SCRAP_SELLING' ? v.items.reduce((n: number, i: any) => n + (scrapLine(numbers(i)).value ?? 0), 0) : 0;
   function numbers(x: Record<string, any>) { return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, itemFields!.find((z) => z.key === k)?.kind === 'number' ? num(y) : y])); }
 
-  const save = (submit: boolean) => f.run(async () => {
+  const save = (submit: boolean) => f.run(() => unfinished.hold(async () => {
     const body: any = { ...Object.fromEntries(fields.filter((x) => applies(x, answers)).map((x) => [x.key, x.kind === 'number' ? num(answers[x.key]) : answers[x.key] || null])), type, reasonId: num(v.reasonId), purpose: v.purpose, gateId: num(v.gateId), startsAt: fromInput(v.startsAt), returnDueAt: returns ? fromInput(v.returnDueAt) : null,
       linkedPassNo: v.linkedPassNo || null, ...(type === 'EMPLOYEE' && { employeeId: v.employeeId }), ...(type === 'VISITOR' && { visitorName: v.visitorName ?? '', company: v.company ?? '', contact: v.contact, hostEmployeeId: v.hostEmployeeId, vehicleNo: v.vehicleNo }),
       ...(itemFields && { items: v.items.map((i: any) => { const x = numbers(i); return Object.fromEntries(itemFields.map((y) => [y.key, x[y.key] === '' ? null : x[y.key]])); }) }) };
     if (savedId.current) await api.put(`/passes/${savedId.current}`, body);
     else savedId.current = (await api.post('/passes', { ...body, clientKey })).id;
+    unfinished.inPass();
     const id = savedId.current;
     for (const file of files) {
       const a = await request('POST', `/passes/${id}/attachments?filename=${encodeURIComponent(file.name)}`, file);
@@ -118,13 +113,14 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
     }
     // A submit whose answer was lost and is sent again gets 409; if the pass has left the draft state, it went in.
     if (submit) await api.post(`/passes/${id}/submit`).catch(async (e) => { if (!(e instanceof ApiError && e.status === 409 && (await api.get(`/passes/${id}`)).status !== 'DRAFT')) throw e; });
-    dirty.current = false;
     toast(submit ? say('Request submitted for approval.') : say('Draft saved.'));
     router.push(`/passes/${id}`);
-  });
+  }));
   const shown = fields.filter((x) => applies(x, answers) && !(company && x.key === 'trip'));
 
-  return <form className="stack" onSubmit={(e) => { e.preventDefault(); void save(true); }}>
+  return <><form className="stack" onSubmit={(e) => { e.preventDefault(); void save(true); }}>
+    {unfinished.view}
+    <TemplatePicker type={type} list={templates} onUse={(data) => f.set(moved(data, later(15)))} />
     <Panel title={t('When and why')}><div className="body grid2">
       {type === 'EMPLOYEE' && (can('pass.create.on_behalf') ? <EmployeePicker label={t('Employee')} required value={v.employeeId} error={f.errors.employeeId} onChange={(employeeId) => f.set({ employeeId })} />
         : <div className="field"><span className="lbl">{t('Employee')}</span><div>{user.displayName}<div className="muted small">{user.employeeNo ?? t('Not linked to an employee record')}</div></div></div>)}
@@ -159,8 +155,10 @@ function PassForm({ type, pass }: { type: PassType; pass?: any }) {
     <Panel title={t('Who will approve')}><div className="body"><ApprovalRoute type={type} employeeId={v.employeeId} hostEmployeeId={v.hostEmployeeId} /></div></Panel>
     {type === 'EMPLOYEE' && <Allowance employeeId={v.employeeId} at={fromInput(v.startsAt)} />}
     <Problems f={f} type={type} />
+    {!pass && <div className="row"><Button variant="plain" icon="plus" onClick={() => setNaming(true)}>{t('Save as a template')}</Button><span className="grow" />{unfinished.status}</div>}{pass && unfinished.status}
     <div className="actions sticky"><Button onClick={() => void save(false)} disabled={f.busy}>{t('Save draft')}</Button><Button type="submit" variant="primary" busy={f.busy}>{t('Submit request')}</Button></div>
-  </form>;
+  </form>
+    {naming && <SaveAs kind="TEMPLATE" type={type} data={v} title={t('Save as a template')} label={t('Name of the template')} done={say('Template saved.')} onClose={() => setNaming(false)} onSaved={templates.reload} />}</>;
 }
 
 const COMMON: Record<string, string> = { reasonId: mark('Reason'), gateId: mark('Gate'), startsAt: mark('Expected'), returnDueAt: mark('Expected return'), purpose: mark('Purpose'), employeeId: mark('Employee'), hostEmployeeId: mark('Person to meet'), visitorName: mark('Visitor name'), departmentId: mark('Department'), linkedPassNo: mark('Vehicle gate pass number'), recipientIds: mark('People to inform'), items: mark('Items') };
