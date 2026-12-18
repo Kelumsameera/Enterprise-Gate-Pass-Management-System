@@ -148,9 +148,21 @@ Indexes: at (removes old records)
 
 ### notifications
 
-`_id` number, `eventId` number, `userId` number, `type` string, `title` string, `body` string, `titleSi` string, `bodySi` string, `link` string, `readAt` time, `createdAt` time, `email` empty
+`_id` number, `eventId` number, `userId` number, `type` string, `title` string, `body` string, `titleSi` string, `bodySi` string, `link` string, `readAt` time, `createdAt` time, `email` empty, `push` object (only with a device)
 
-Indexes: eventId + userId (unique); userId + createdAt; email.status + email.nextAttemptAt
+Indexes: eventId + userId (unique); userId + createdAt; email.status + email.nextAttemptAt; push.status + push.nextAttemptAt
+
+### push_devices
+
+`_id` number, `endpointHash` string, `userId` number, `sessionId` number, `dataEnc` string, `userAgent` string, `createdAt` time
+
+Indexes: endpointHash (unique); userId
+
+### saved_items
+
+`_id` number, `userId` number, `kind` string, `type` string, `passId` number, `name` string, `dataEnc` string, `version` number, `updatedAt` time, `expiresAt` time (only unfinished requests)
+
+Indexes: userId + kind + type + passId + name (unique); expiresAt (removes unfinished requests after 30 days)
 
 ### notification_templates
 

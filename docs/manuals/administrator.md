@@ -48,6 +48,8 @@ Database, email and encryption settings are on the server, not here.
 | Add a vehicle, or record a new odometer | **Vehicles** |
 | Old passes with no official type | **Gate passes**, status "Old passes without an official type", then **Choose official type** |
 | Who changed something | **Audit log** |
+| An infected file was found | **Settings > System health > Files in quarantine**. Nobody can open it. Delete it when IT security agrees |
+| How long approvals take | **Reports > Approval turnaround**. Save the filters you use often |
 | Check that nobody altered the history | **Audit log > Check integrity**, monthly |
 
 ## The General Manager

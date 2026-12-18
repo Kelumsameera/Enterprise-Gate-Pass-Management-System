@@ -229,6 +229,22 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | PUT | `/profile/photo` | Set my own profile photo | signed in | file |
 | DELETE | `/profile/photo` | Remove my own profile photo | signed in |  |
 
+## push
+
+| Method | Path | Purpose | Access | Input |
+|---|---|---|---|---|
+| GET | `/push` | Whether push messages are available, the public key for the browser, and my devices as hashes of their addresses | signed in |  |
+| POST | `/push` | Send short messages to this browser while I am signed in | signed in | **endpoint**, **p256dh**, **auth** |
+| POST | `/push/here` | Called after signing in on a browser that has push messages. Another person's messages stop here. | signed in | **endpoint** |
+| POST | `/push/off` | Stop push messages on this browser | signed in | **endpoint** |
+
+## quarantine
+
+| Method | Path | Purpose | Access | Input |
+|---|---|---|---|---|
+| GET | `/quarantine` | Stored files in which the virus scanner found something | system.health |  |
+| DELETE | `/quarantine/{id}` | Delete a quarantined file for good | settings.manage |  |
+
 ## reasons
 
 | Method | Path | Purpose | Access | Input |
@@ -267,6 +283,15 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | POST | `/roles` | Create a custom role | role.manage | **name**, description, **permissions** |
 | PUT | `/roles/{id}` | Update a role and its permissions | role.manage | **name**, description, **permissions** |
 | DELETE | `/roles/{id}` | Delete an unused custom role | role.manage |  |
+
+## saved
+
+| Method | Path | Purpose | Access | Input |
+|---|---|---|---|---|
+| GET | `/saved` | My unfinished request, request templates or saved report filters | signed in | ?kind, ?type, ?passId |
+| POST | `/saved` | Save a request template or report filters under a name | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor or report.view | **kind**, **type**, **name**, **data** |
+| PUT | `/saved/unfinished` | Keep the request I am filling in. version is the one from the last answer, 0 at first; an older one is refused. | pass.create.employee or pass.create.vehicle or pass.create.returnable or pass.create.non_returnable or pass.create.scrap_selling or pass.create.shipment or pass.create.visitor | **type**, passId, **version**, **data** |
+| DELETE | `/saved/{id}` | Delete something I saved | signed in |  |
 
 ## settings
 

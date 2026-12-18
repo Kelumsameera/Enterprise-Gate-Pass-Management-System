@@ -20,6 +20,7 @@
 | Self-approval | Refused by the API, including through delegation |
 | Forged or copied QR codes | 256-bit random codes containing no personal data; checked against the server each time; replaceable; a used movement cannot be repeated |
 | Harmful uploads | PDF, PNG and JPEG only, checked by content. Photos are drawn again, which removes location and hidden data |
+| Phone messages read by others | Only the title is sent, encrypted so that the push service cannot read it. Addresses are accepted only from the browser makers' own services and stored encrypted. A device gets nothing after its person signs out, is suspended, or someone else signs in on it |
 | Altered history | Audit and movement records are append-only, and a keyed hash chain reveals changes made directly in the database |
 | Leaked database | Visitor contacts, QR codes and authenticator secrets are encrypted with AES-256-GCM |
 | Network snooping | HTTPS with TLS 1.3 only, in the supplied proxy settings; the database is reached over TLS |
@@ -30,6 +31,14 @@ The **Super Admin** role cannot approve requests or record gate movements. It ca
 ## Secrets
 
 `APP_KEY` protects encrypted data, QR codes and audit seals. Keep a copy in the company's password vault, separate from the backups. Without it, a restored system cannot read that data. Do not change it by hand: use the steps below.
+
+### Phone messages (optional)
+
+1. Run `npm run push:keys` once and put the two keys in the server settings as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
+2. Set `VAPID_SUBJECT` to an address the push services may write to, for example `mailto:it@example.com`.
+3. If the server has a firewall, allow HTTPS out to `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.notify.windows.com` and `*.push.apple.com`.
+
+The factory and the cloud server need the same keys. With new keys, everyone has to turn the messages on again. The site must use HTTPS.
 
 ### Changing `APP_KEY`
 

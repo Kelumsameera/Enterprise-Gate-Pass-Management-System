@@ -15,6 +15,9 @@
 **Security**
 - Administrators must use multi-factor sign-in in production and cannot turn it off.
 - Optional virus scanning of uploads with a ClamAV server (`CLAMAV_URL`). Uploads are refused while the scanner is down.
+- With a scanner, files stored earlier are scanned too. An infected file is put in quarantine: nobody can open it, an
+  incident is opened, and an administrator can delete it.
+- `npm run key:rotate` moves everything encrypted or sealed to a new `APP_KEY`. See [Security](security.md#changing-app_key).
 
 **Gate screen**
 - A countdown shows how long a verification can still be confirmed, using the server's clock. At zero the button
@@ -28,6 +31,14 @@
   the form says so at once. The preview and Submit use the same rules.
 - Saving the same new request twice (double tap, lost answer) makes one draft. If the answer to Submit is lost, the
   form checks the pass instead of showing an error. The form warns before you leave it with unsaved answers.
+
+- Answers are saved by themselves while you fill in a request, also when you correct a draft. If the page closes, the form
+  and the dashboard offer to continue. Unfinished copies are encrypted and deleted after 30 days.
+- Requests you make often can be saved as your own **templates**, up to 20.
+
+**Dashboard and reports**
+- **What to do next** on the dashboard lists late returns, requests sent back, drafts and other things only you can do.
+- Report filters can be saved under a name. New reports: **Approval turnaround** and **Incidents**.
 
 **Approvals**
 - The inbox shows how long is left to decide each request and puts the most urgent first. It can be searched, sorted and
@@ -44,6 +55,8 @@
 
 **Notifications and administration**
 - Notifications have categories (requests and approvals, returns, gate, security), an unread filter and search.
+- **Messages on this device**: short messages on a phone or computer while the app is closed, turned on by each person in My
+  Profile. Only the title is sent. Off until the server has VAPID keys (`npm run push:keys`).
 - Settings can be exported to a file without secrets and imported on another server, with a reason. Every change is
   listed with who made it and why.
 - System health shows the last checked backup and the result of the daily audit chain check.
@@ -60,7 +73,10 @@
 - New: `POST /passes/:id/duplicate`, `GET /settings/export`, `POST /settings/import`, `GET /settings/history`.
   `POST /passes` accepts `clientKey`; `GET /notifications` accepts `category`, `unread` and `q`; `GET /health` adds
   `lastBackupAt`, `backupLate`, `auditCheck`, `virusScanner`.
-- New collection `system_status`. On deploy run `npm run db:init`, then update the Atlas role `gpmsApplication` with the privileges `npm run db:role` prints.
+- New: `GET /saved`, `PUT /saved/unfinished`, `POST /saved`, `DELETE /saved/:id`, `GET` and `POST /push`, `POST /push/here`,
+  `POST /push/off`, `GET /quarantine`, `DELETE /quarantine/:id`, `GET /approval-route`. `GET /dashboard` adds `next`.
+- New optional settings on the server: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CLAMAV_URL`.
+- New collections `system_status`, `saved_items` and `push_devices`. On deploy run `npm run db:init`, then update the Atlas role `gpmsApplication` with the privileges `npm run db:role` prints.
 
 ## Eight-type upgrade, December 2026
 

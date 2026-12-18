@@ -13,4 +13,6 @@ Before removal, records are saved to an archive file, unless you turn that off.
 
 **Always kept:** passes linked to a security incident, anything on legal hold, and unfinished passes.
 
+**Not history:** unfinished copies of a request delete themselves after 30 days. Nobody else could see them, and the gate pass itself is not affected.
+
 The app itself cannot delete history. Only this command can, and nothing runs it automatically.

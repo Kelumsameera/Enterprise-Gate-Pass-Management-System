@@ -21,6 +21,10 @@ New here? Start with [how to use the system](../user-guide.md).
 | Shipment | Finished goods go to a customer or abroad |
 | Visitor | Someone comes to meet you |
 
+Your answers are saved while you type. If the page closes, open the form again and choose **Continue**. Unfinished requests are deleted after 30 days.
+
+Do you make the same request often? Choose **Save as a template**. Next time, choose it under **Start from a template**.
+
 You are told about each decision. The pass page shows who decides next.
 
 ## Use the pass
@@ -41,10 +45,15 @@ If someone else may have your code, choose **Replace code**.
 
 Choose your name at the top right, then **My Profile**. You can change your displayed name, phone, photo, email and password, and turn on multi-factor sign-in. Ask HR to correct your employee number, department or job title.
 
+## Messages on your phone
+
+Under **Messages on this device** in My Profile, choose **Turn on** and allow notifications. You then get a short message when something needs you, also while the app is closed. On an iPhone, first add the site to the home screen. The panel is there only if your company has set this up.
+
 ## Questions
 
 | Question | Answer |
 |---|---|
+| What must I do now? | See **What to do next** on the dashboard |
 | Can I change a submitted request? | Only if the approver sends it back. Otherwise cancel it and make a new one |
 | My request was sent back. What now? | Open it, read what to correct, choose **Edit**, then **Submit request** again. The number stays the same |
 | The form says nobody is available to approve | Choose **Save draft** and tell an administrator or HR. Submit it when they have set an approver |
