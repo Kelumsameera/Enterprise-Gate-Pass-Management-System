@@ -1,6 +1,6 @@
 # GPMS V2 — final report for this pass
 
-Branch `v2-upgrade` (from `main` at 183b787). Nothing was pushed, merged or deployed. No production data, credentials or
+Branch `v2-upgrade` (from `main` at 183b787). Deployed on 18 December 2026 with the owner's authorization: see section 9. The work before that touched nothing live. No production data, credentials or
 repository settings were touched. This report states only what was implemented and checked on this branch; everything
 else from the V2 specification is listed under "Not done".
 
@@ -59,7 +59,7 @@ No data migration. The fifth pass adds the collections `saved_items` and `push_d
 | `backend/tests/v2.test.ts` | 11/11: the 6 first-pass tests plus draft `clientKey` (sequential and simultaneous, per requester), duplicate-as-draft (requester only, new number, future start, same length, no approvals copied, inactive reason refused), notification category/unread/search filters, settings export without secrets / import with unknown-key refusal and version conflict / history, health backup and audit status |
 | Third pass (approval inbox, 2026-12-18) | `npm test`: **111 tests, 107 pass, 0 fail, 4 skipped** (PostgreSQL). New `backend/tests/approval-inbox.test.ts` 5/5. Typecheck and lint exit 0; 1558 texts, 0 missing. Checked in the browser in Sinhala at 1280 and 375 px. Playwright, Chrome and Android phone, full run: 72 passed, 2 failed (the Sinhala manager page, once per project): the new test left a request whose English purpose text the Sinhala check took for an untranslated label. The sample text was changed to the one the other tests use, the check was not; the inbox and all Sinhala tests then passed, **26/26**. The full set was not run again after that change. |
 | Fifth pass (2026-12-18) | `npm test`: **129 tests, 125 pass, 0 fail, 4 skipped** (PostgreSQL). Typecheck and lint exit 0; 1620 texts, 0 missing. New tests: `saved`, `next-steps`, `protection`, `push` and `outage` (28 seconds without any answer from the database: the servers stay up and work again by themselves). The encryption of push messages gives the result printed in RFC 8291. |
-| Fifth pass, Playwright | Chrome: 46 of 46 passed, now also at 360, 390 and 430 px with a contrast check, which found and fixed one unreadable label in dark mode. Edge, Firefox, WebKit, Android phone and tablet: full run in progress when this was written. |
+| Fifth pass, Playwright | Chrome: 46 of 46 passed, now also at 360, 390 and 430 px with a contrast check, which found and fixed one unreadable label in dark mode. Edge: 30 passed, 0 failed, 1 skipped, then the run was stopped before it finished. **Firefox, WebKit, Android phone and tablet were not run on the final version.** |
 | `npm run build` | exit 0 |
 | `npx playwright test --project=chrome --project=android-phone` | First pass **72 passed** (8.1 min); after the second pass again **72 passed** (9.9 min), see §5a |
 | Browser review (built-in browser, local dev DB) | Gate: countdown 1:59 → expired state at 0:00 → Scan again → Record Exit → Recorded; monitor in Sinhala with correct counts; employee tab bar in Sinhala at 390 px; 360 px no page overflow. Screenshots in `docs/screenshots/v2/`. |
@@ -130,3 +130,17 @@ Still open:
 5. Push messages: make VAPID keys for production (`npm run push:keys`) and decide the contact address, or leave them off.
 6. On-site tests with the real handheld scanners, gate camera, kiosk screen and network loss (see
    `docs/hardware-verification.md`), now including the countdown and "Scan again".
+
+## 9. Deployment on 18 December 2026
+
+| Part | Result |
+|---|---|
+| Backup | Encrypted backup of the live database, 693 records, read back and checked |
+| Live database | Migration `006_send_back` applied. Record counts before and after are the same, apart from one new message template and the new empty collections |
+| GitHub `main` | 3a81aec |
+| API on Render | Runs this version: it answers the new `/push` address |
+| Web app on Vercel | Deployed from a clean copy of `main`. Sign-in page, service worker, app manifest and the connection to the API checked |
+
+Not checked live: signing in, MFA set-up, making and approving a pass, uploads, email and push messages.
+Vercel is not connected to this GitHub repository, so a push does not update the web app: it needs `vercel deploy --prod`.
+GitHub's own checks did not start, because GitHub reports the account as locked for billing. SonarCloud's quality gate fails and has not been examined.
