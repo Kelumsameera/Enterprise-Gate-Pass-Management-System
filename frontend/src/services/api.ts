@@ -5,6 +5,9 @@ export class ApiError extends Error {
     super(message);
   }
 }
+let clockOffset = 0;
+/** The server's time now, so a device with a wrong clock still shows the right time left. */
+export const serverNow = () => Date.now() + clockOffset;
 let csrf = ''; // kept in memory only
 export const setCsrf = (t: string) => { csrf = t; };
 
@@ -21,6 +24,8 @@ export async function request<T = any>(method: string, path: string, body?: unkn
     if (signal?.aborted) throw e;
     throw new ApiError(0, 'OFFLINE', say('The server cannot be reached. Check the network connection.'));
   }
+  const stamp = Date.parse(res.headers.get('date') ?? '');
+  if (stamp) clockOffset = Math.abs(stamp - Date.now()) < 2000 ? 0 : stamp - Date.now(); // the header has whole seconds only
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     const e = json?.error;

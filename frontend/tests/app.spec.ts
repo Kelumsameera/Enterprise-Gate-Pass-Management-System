@@ -304,6 +304,36 @@ test('select a person and give a permission', async ({ browser }) => {
   expect(await box.isChecked()).toBe(!on);
 });
 
+test('an approver reviews a request beside the list and sends it back; the requester corrects it', async ({ browser }) => {
+  const page = await as(browser, 'employee'), boss = await as(browser, 'executive');
+  await page.goto('/passes/new?type=EMPLOYEE');
+  await page.getByText('Official', { exact: true }).click();
+  await page.getByLabel('Reason').selectOption('Temporary exit');
+  await page.getByLabel('Purpose').fill('Courier');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('EMP-');
+  const passNo = (await page.getByRole('heading', { level: 1 }).textContent())!;
+  await boss.goto('/approvals');
+  await boss.getByLabel('Search', { exact: true }).fill(passNo);
+  await boss.getByRole('row', { name: new RegExp(passNo) }).getByRole('button', { name: 'Review' }).click();
+  const drawer = boss.getByRole('dialog', { name: passNo });
+  await expect(drawer).toContainText('Courier');
+  expect(await layoutFaults(boss)).toEqual([]);
+  await drawer.getByRole('button', { name: 'Send back' }).click();
+  const ask = boss.getByRole('dialog', { name: `Send back ${passNo}?` });
+  await ask.getByLabel('What has to be corrected').fill('Say where you are going');
+  await ask.getByRole('button', { name: 'Send back' }).click();
+  await expect(boss.getByText(`${passNo} sent back for correction.`)).toBeVisible();
+  await expect(boss.getByRole('row', { name: new RegExp(passNo) })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Say where you are going').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('Purpose').fill('Courier to the bank');
+  await page.getByRole('button', { name: 'Submit request' }).click();
+  await expect(page.getByText('Round 2').first()).toBeVisible();
+  await approve(boss, passNo);
+});
+
 test('the approver sees earlier passes before deciding', async ({ browser }) => {
   const first = await issuePass(browser, 'Courier'), page = await as(browser, 'employee'), boss = await as(browser, 'executive');
   await page.goto('/passes/new?type=EMPLOYEE');

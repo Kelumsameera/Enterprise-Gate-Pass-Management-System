@@ -145,10 +145,11 @@ export function Tabs<T extends string>({ value, onChange, items, label }: { valu
 }
 export const Facts = ({ items }: { items: (readonly [string, ReactNode])[] }) => <dl className="facts">{items.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 
-export function Modal({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+/** `side` opens it along the edge of the screen, so the list behind it stays in view. */
+export function Modal({ title, onClose, wide, side, children }: { title: string; onClose: () => void; wide?: boolean; side?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
-  return <dialog ref={ref} className={wide ? 'wide' : ''} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} className={side ? 'drawer' : wide ? 'wide' : ''} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <header><h2 id={id}>{title}</h2><button type="button" className="btn plain icon" aria-label={t('Close')} onClick={onClose}><Icon name="x" /></button></header>
     <div className="body">{children}</div>
   </dialog>;

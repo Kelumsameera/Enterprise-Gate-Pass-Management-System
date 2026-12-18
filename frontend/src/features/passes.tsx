@@ -10,9 +10,9 @@ import { Alert, Button, Checkbox, Confirm, DateInput, EmployeePicker, Facts, Inp
 import { useData } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, download, qs } from '@/services/api';
-import { dateTime, STATUS, toInput, typeName, words } from '@/utils/format';
+import { dateTime, STATUS, toInput, typeName } from '@/utils/format';
 import { local, say, t } from '@/i18n';
-import { Decide, EarlierPasses } from './approvals';
+import { Decide, EarlierPasses, Steps } from './approvals';
 import { useCreatable } from './pass-form';
 
 export function PassTable({ rows, busy, short, sort, onSort }: { rows: any[]; busy?: boolean; short?: boolean; sort?: string; onSort?: (s: string) => void }) {
@@ -103,6 +103,7 @@ export function PassView({ id }: { id: string }) {
   </PageHead>
   <Loaded of={d}>{p && <div className="split">
     <div className="stack">
+      {p.sentBack && p.status === 'DRAFT' && <Alert tone="warn"><strong>{t('{by} sent this back for correction', { by: p.sentBack.by ?? t('An approver') })}</strong> ({dateTime(p.sentBack.at)}). “{p.sentBack.note}” {p.actions.edit && t('Edit the request, then submit it again.')}</Alert>}
       {p.closedReason && <Alert tone={p.status === 'CANCELLED' ? 'info' : 'bad'}>{p.closedReason}</Alert>}
       {notify && <Alert tone="info"><strong>{t('Notification Only')}</strong>. {t('No Approval Required')}. {t('This record informs people. It does not give permission to pass the gate.')}</Alert>}
       {/* Like the paper slip: what the pass is for on the left, the part to show at the gate on the right. */}
@@ -130,8 +131,7 @@ export function PassView({ id }: { id: string }) {
     </div>
     <div className="stack">
       {p.recipients && <Panel title={t('People informed')}><ul className="list">{p.recipients.map((r: any, i: number) => <li key={i}><span className="grow">{r.name}</span><span className="muted small">{r.acknowledgedAt ? t('Read {at}', { at: dateTime(r.acknowledgedAt) }) : t('Not confirmed yet')}</span></li>)}</ul></Panel>}
-      {p.approvals.length > 0 && <Panel title={t('Approvals')}><ol className="steps body">{p.approvals.map((a: any, i: number) => <li key={a.id}><span className={`mark ${{ APPROVED: 'ok', REJECTED: 'bad', PENDING: 'warn' }[a.status as string] ?? ''}`}>{a.status === 'APPROVED' ? '✓' : a.status === 'REJECTED' ? '✕' : i + 1}</span>
-        <div className="wrap"><strong>{a.name}</strong><div className="small">{a.decidedBy ? t('{status} by {decidedBy}{onBehalfOf}', { status: words(a.status), decidedBy: a.decidedBy, onBehalfOf: a.onBehalfOf ? ' ' + t('for {onBehalfOf}', { onBehalfOf: a.onBehalfOf }) : '' }) : a.status === 'VOID' ? t('Not needed') : `${a.status === 'PENDING' ? t('Waiting for') : t('Next')}: ${a.assignees?.join(', ')}`}</div>{a.comment && <div className="small">“{a.comment}”</div>}<div className="muted small">{dateTime(a.decidedAt)}</div></div></li>)}</ol></Panel>}
+      {p.approvals.length > 0 && <Panel title={t('Approvals')}><div className="body"><Steps approvals={p.approvals} /></div></Panel>}
       {can('approval.decide', 'pass.view.all') && p.status !== 'DRAFT' && !notify && <Panel title={t('Earlier passes of this person')}><EarlierPasses passId={id} links /></Panel>}
       <Panel title={t('History')}><ol className="steps body">{p.history.map((h: any, i: number) => <li key={i}><span className="mark dot-mark" /><div className="wrap"><strong>{t(STATUS[h.to as keyof typeof STATUS][0])}</strong><div className="muted small">{h.actor ?? t('System')}, {dateTime(h.at)}</div></div></li>)}</ol></Panel>
     </div>
