@@ -1,13 +1,15 @@
 'use client';
 // My Profile: everything people can see and change about their own account.
 import { useEffect, useRef, useState } from 'react';
+import type { Preferences as PreferencesAnswer, PushInfo } from '@shared/api';
 import { ActionForm, type Action } from '@/components/action-form';
 import { Alert, Avatar, Badge, Button, Checkbox, DateInput, Facts, Input, Loaded, PageHead, Panel, Select } from '@/components/ui';
 import { Language } from '@/components/shell';
 import { useData, useForm } from '@/hooks/data';
 import { local, mark, say, t } from '@/i18n';
 import { useSession } from '@/providers/session';
-import { api, jpeg, request } from '@/services/api';
+import { api, ApiError, jpeg, request } from '@/services/api';
+import { pushState, turnOff, turnOn, type PushState } from '@/services/push';
 
 /** "Chrome, Windows" instead of the long text a browser sends. Brand names are the same in every language. */
 function device(agent: string) {
@@ -53,9 +55,27 @@ function Delegations() {
       <div className="full"><Alert>{f.message}</Alert></div><div><Button type="submit" busy={f.busy}>{t('Delegate')}</Button></div></form></>}</Loaded></div></Panel>;
 }
 function Preferences() {
-  const { toast } = useSession(), d = useData('/notifications/preferences');
-  return <Panel title={t('Email notifications')}><div className="body stack" style={{ gap: 6 }}><Loaded of={d}>{d.data && <>{!d.data.emailAvailable && <Alert tone="info">{t('Email is not set up for your account. You still get notifications in the app.')}</Alert>}
-    {d.data.items.map((x: any) => <Checkbox key={x.eventType} label={words(x.eventType)} hint={x.mandatory && d.data.emailAvailable ? t('Always sent') : undefined} checked={d.data.emailAvailable && (x.email || x.mandatory)} disabled={!d.data.emailAvailable || x.mandatory} onChange={(e) => api.put('/notifications/preferences', { eventType: x.eventType, email: e.target.checked }).then(d.reload, (er) => toast(er.message, 'bad'))} />)}</>}</Loaded></div></Panel>;
+  const { toast } = useSession(), d = useData<PreferencesAnswer>('/notifications/preferences'), p = d.data;
+  return <Panel title={t('Email notifications')}><div className="body stack" style={{ gap: 6 }}><Loaded of={d}>{p && <>{!p.emailAvailable && <Alert tone="info">{t('Email is not set up for your account. You still get notifications in the app.')}</Alert>}
+    {p.items.map((x) => <Checkbox key={x.eventType} label={words(x.eventType)} hint={x.mandatory && p.emailAvailable ? t('Always sent') : undefined} checked={p.emailAvailable && (x.email || x.mandatory)} disabled={!p.emailAvailable || x.mandatory} onChange={(e) => api.put('/notifications/preferences', { eventType: x.eventType, email: e.target.checked }).then(d.reload, (er) => toast(er.message, 'bad'))} />)}</>}</Loaded></div></Panel>;
+}
+/** Messages on this phone or computer while the app is closed. Hidden when the system has no keys for it. */
+function PushMessages() {
+  const { toast } = useSession(), d = useData<PushInfo>('/push'), [state, setState] = useState<PushState | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { if (d.data) void pushState(d.data.devices).then(setState, () => setState('unsupported')); }, [d.data]);
+  const key = d.data?.key;
+  if (!d.data?.available || !key || !state) return null;
+  const change = async (on: boolean) => {
+    setBusy(true);
+    try { if (on) { const s = await turnOn(key); setState(s); if (s === 'on') toast(say('This device now gets messages.')); } else { await turnOff(); setState('off'); } }
+    catch (e) { toast(e instanceof ApiError ? e.message : say('This browser could not turn on messages. Try again or use another browser.'), 'bad'); }
+    setBusy(false);
+  };
+  return <Panel title={t('Messages on this device')} action={<Badge tone={state === 'on' ? 'ok' : ''}>{state === 'on' ? t('On') : t('Off')}</Badge>}><div className="body stack">
+    <p>{t('Get a short message when something needs your attention, also while this page is closed. Details stay in the system: the message shows only the title.')}</p>
+    {state === 'unsupported' ? <Alert tone="info">{t('This browser does not support messages. On an iPhone, first add this site to the home screen and open it from there.')}</Alert>
+      : state === 'blocked' ? <Alert tone="warn">{t('Messages are blocked in this browser. Allow notifications for this site in the browser settings, then reload the page.')}</Alert>
+        : <div><Button busy={busy} variant={state === 'on' ? '' : 'primary'} onClick={() => change(state !== 'on')}>{state === 'on' ? t('Turn off') : t('Turn on')}</Button></div>}</div></Panel>;
 }
 function Sessions() {
   const { toast } = useSession(), d = useData<any[]>('/auth/sessions');
@@ -89,6 +109,6 @@ export function Profile() {
       [t('Email'), <span key="e" className="row">{p.email ?? t('None')}{p.emailAvailable && <Button variant="plain" onClick={() => setAction(change)}>{t('Change')}</Button>}{p.pendingEmail && <Button onClick={() => setAction(confirm)}>{t('Enter code')}</Button>}</span>]]} />
       <p className="muted small">{t('HR or an administrator can correct these details.')}</p></div></Panel>
     {can('approval.decide') && <Delegations />}<Sessions /></div>
-    <div className="stack">{p.hasPassword && <Password />}{p.googleAvailable && <Google p={p} reload={d.reload} />}<Mfa /><Preferences /></div></div>}</Loaded>
+    <div className="stack">{p.hasPassword && <Password />}{p.googleAvailable && <Google p={p} reload={d.reload} />}<Mfa /><PushMessages /><Preferences /></div></div>}</Loaded>
     {action && <ActionForm key={action.post} a={action} onClose={() => setAction(null)} onDone={(m) => { toast(m); d.reload(); if (action.post.endsWith('confirm')) { setAction(null); void refresh(); } else setAction(confirm); }} />}</>;
 }

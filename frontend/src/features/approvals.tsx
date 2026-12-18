@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Confirm, Facts, Input, LinkButton, Loaded, Modal, PageHead, Pager, Panel, PassTypeLabel, Segments, Select, StatusBadge, Table, Tabs } from '@/components/ui';
+import type { ApprovalItem, ApprovalRoute, Json } from '@shared/api';
 import { useData } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, qs, serverNow } from '@/services/api';
@@ -82,7 +83,7 @@ export function Steps({ approvals }: { approvals: any[] }) {
 /** Who would decide a request, shown before it is submitted. The server checks again on submit. */
 export function ApprovalRoute({ type, employeeId, hostEmployeeId }: { type: string; employeeId?: number | null; hostEmployeeId?: number | null }) {
   const ready = type === 'VISITOR' ? hostEmployeeId : type === 'EMPLOYEE' ? employeeId : true;
-  const d = useData<{ steps: { name: string; people: string[] }[] }>(ready ? `/approval-route${qs({ type, ...(type === 'EMPLOYEE' && { employeeId }), ...(type === 'VISITOR' && { hostEmployeeId }) })}` : null);
+  const d = useData<ApprovalRoute>(ready ? `/approval-route${qs({ type, ...(type === 'EMPLOYEE' && { employeeId }), ...(type === 'VISITOR' && { hostEmployeeId }) })}` : null);
   if (!ready) return <p className="muted small">{t('Choose the person to meet to see who will approve.')}</p>;
   if (d.error) return <Alert tone="warn">{d.error.message}</Alert>;
   if (!d.data) return <p className="muted small">{t('Loading')}</p>;
@@ -94,10 +95,10 @@ export function ApprovalRoute({ type, employeeId, hostEmployeeId }: { type: stri
 
 export function PendingApprovals({ pageSize = 20 }: { pageSize?: number }) {
   const full = pageSize > 5;
-  const [q, setQ] = useState<Record<string, string>>({}), [text, setText] = useState(''), [page, setPage] = useState(1), [review, setReview] = useState<any>(null);
+  const [q, setQ] = useState<Record<string, string>>({}), [text, setText] = useState(''), [page, setPage] = useState(1), [review, setReview] = useState<Json<ApprovalItem> | null>(null);
   const set = (patch: Record<string, string>) => { setQ((x) => ({ ...x, ...patch })); setPage(1); };
   useEffect(() => { const timer = setTimeout(() => { setQ((x) => ((x.q ?? '') === text.trim() ? x : { ...x, q: text.trim() })); setPage(1); }, 300); return () => clearTimeout(timer); }, [text]);
-  const a = useData<any[]>(`/approvals${qs({ ...q, page, pageSize })}`, ['passes'], true), n = a.meta?.counts;
+  const a = useData<Json<ApprovalItem>[]>(`/approvals${qs({ ...q, page, pageSize })}`, ['passes'], true), n = a.meta?.counts;
   const filtered = !!(q.q || q.type || q.departmentId || q.show);
   return <Loaded of={a}>
     {full && <div className="filters">
@@ -112,7 +113,7 @@ export function PendingApprovals({ pageSize = 20 }: { pageSize?: number }) {
     { label: t('For'), render: (r) => <div>{r.title}<div className="muted small">{words(r.type)}, {r.departmentName}</div></div> },
     { label: t('Reason'), render: (r) => <div>{r.reasonName}<div className="muted small wrap">{r.purpose}</div></div> },
     { label: t('When'), render: (r) => <div className="num">{dateTime(r.startsAt)}{r.returnDueAt && <div className="muted small">{t('Back {returnDueAt}', { returnDueAt: dateTime(r.returnDueAt) })}</div>}</div> },
-    { label: t('Decide by'), render: (r) => <Due at={r.dueAt} /> },
+    { label: t('Decide by'), render: (r) => <Due at={r.dueAt ?? null} /> },
     { label: '', render: (r) => <span className="row row-actions"><Button onClick={() => setReview(r)}>{t('Review')}</Button><Decide short id={r.id} passId={r.passId} passNo={r.passNo} onDone={a.reload} /></span> },
   ]} />{full && <Pager meta={a.meta} onPage={setPage} />}
     {review && <Review row={review} onClose={() => setReview(null)} onDone={() => { setReview(null); a.reload(); }} />}</Loaded>;
@@ -120,7 +121,7 @@ export function PendingApprovals({ pageSize = 20 }: { pageSize?: number }) {
 
 function Decided() {
   const [page, setPage] = useState(1);
-  const a = useData<any[]>(`/approvals?view=decided&page=${page}`);
+  const a = useData<Json<ApprovalItem>[]>(`/approvals?view=decided&page=${page}`);
   return <Loaded of={a}><Table caption={t('Your past decisions')} rows={a.data ?? []} busy={a.loading} empty={t('You have not decided any requests yet.')} columns={[
     { label: t('Pass'), render: (r) => (r.passStatus === 'DRAFT' ? r.passNo : <Link href={`/passes/${r.passId}`}>{r.passNo}</Link>) },
     { label: t('For'), render: (r) => r.title }, { label: t('Step'), render: (r) => r.stepName },

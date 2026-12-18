@@ -647,3 +647,133 @@ test('settings: search, cancel, save with a reason', async ({ browser }) => {
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved.')).toBeVisible();
 });
+
+test('an unfinished request is kept, offered again, and can become a template', async ({ browser }) => {
+  const page = await as(browser, 'employee'), name = 'Courier ' + test.info().project.name, purpose = page.getByLabel('Purpose');
+  const kept = page.getByText(/^Saved automatically/), banner = page.getByText(/^You have an unfinished request/);
+  // A repeated run may have left something behind.
+  await page.evaluate(async () => { const get = async (p: string) => (await (await fetch('/api/v1' + p)).json()).data, { csrfToken } = await get('/auth/me');
+    for (const x of await get('/saved?kind=DRAFT&type=RETURNABLE')) await fetch('/api/v1/saved/' + x.id, { method: 'DELETE', headers: { 'x-csrf-token': csrfToken } }); });
+  await page.goto('/passes/new?type=RETURNABLE');
+  await page.waitForLoadState('networkidle');
+  await purpose.fill('Courier to the workshop');
+  await page.getByLabel('Receiving person or company').fill('Courier');
+  await expect(kept).toBeVisible();
+  expect(await layoutFaults(page)).toEqual([]);
+
+  // Closed without saving: the dashboard says so and leads back.
+  await page.goto('/');
+  const next = page.locator('section.panel', { hasText: 'What to do next' });
+  await expect(next).toContainText('did not finish it');
+  expect(await layoutFaults(page)).toEqual([]);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
+  await page.screenshot({ path: `test-results/shots/next-steps-${test.info().project.name}.png` });
+  await next.getByRole('link', { name: 'Continue' }).click();
+  await expect(banner).toBeVisible();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(purpose).toHaveValue('Courier to the workshop');
+  await expect(page.getByLabel('Receiving person or company')).toHaveValue('Courier');
+
+  await page.getByRole('button', { name: 'Save as a template' }).click();
+  await page.getByRole('dialog').getByLabel('Name of the template').fill(name);
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Template saved.')).toBeVisible();
+
+  await page.goto('/passes/new?type=RETURNABLE');
+  await expect(banner).toBeVisible();
+  await purpose.fill('Courier');
+  await expect(page.getByText(/^Your answers are not saved yet\. Choose/)).toBeVisible();
+  await purpose.fill('');
+  await page.getByRole('button', { name: 'Start again' }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(purpose).toHaveValue('');
+  await page.getByLabel('Start from a template').selectOption(name);
+  await expect(purpose).toHaveValue('Courier to the workshop');
+  await expect(kept).toBeVisible();
+  await page.getByRole('button', { name: 'Delete this template' }).click();
+  await expect(page.getByText('Template deleted.')).toBeVisible();
+
+  // Saving the draft forgets the unfinished copy.
+  await page.getByLabel('Reason').selectOption({ index: 1 });
+  await page.getByText('Leaving the factory', { exact: true }).click();
+  await page.getByLabel('Item code').first().fill('C-1');
+  await page.getByRole('textbox', { name: 'Description' }).first().fill('Courier box');
+  await page.getByLabel('Quantity').first().fill('1');
+  await page.getByLabel('Unit').first().selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('RET-');
+  await page.getByRole('button', { name: 'Cancel pass' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel pass' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goto('/passes/new?type=RETURNABLE');
+  await expect(purpose).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(banner).toHaveCount(0);
+});
+
+test('report filters are saved and opened again', async ({ browser }) => {
+  const page = await as(browser, 'hr'), name = 'Courier ' + test.info().project.name;
+  await page.goto('/reports');
+  const report = page.getByLabel('Report', { exact: true }), period = page.getByLabel('Period');
+  await report.selectOption('approval-turnaround');
+  const answered = page.waitForResponse((r) => /\/reports\/approval-turnaround\?/.test(r.url()) && r.ok());
+  await period.selectOption('month');
+  await answered;
+  await page.getByRole('button', { name: 'Save these filters' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill(name);
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Filters saved.')).toBeVisible();
+  await page.reload();
+  await expect(report).toHaveValue('movements');
+  await page.getByLabel('My saved filters').selectOption(name);
+  await expect(report).toHaveValue('approval-turnaround');
+  await expect(period).toHaveValue('month');
+  expect(await layoutFaults(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Delete saved filters' }).click();
+  await expect(page.getByText('Saved filters deleted.')).toBeVisible();
+});
+
+test('messages on this device: turned on, shown by the service worker, and turned off', async ({ browser }) => {
+  test.skip(!['chrome', 'edge', 'android-phone'].includes(test.info().project.name), 'only Chromium lets a test grant the permission and deliver a message');
+  const context = await browser.newContext(test.info().project.use as object);
+  await context.grantPermissions(['notifications'], { origin: 'http://localhost:3100' });
+  // The browser maker's service is not called: the subscription is a stand-in, everything after it is real.
+  await context.addInitScript(() => {
+    const make = () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/browser-test', options: {}, unsubscribe: async () => { localStorage.removeItem('test-push'); return true; },
+      getKey: (n: string) => { const b = new Uint8Array(n === 'auth' ? 16 : 65).fill(7); if (n !== 'auth') b[0] = 4; return b.buffer; } });
+    PushManager.prototype.getSubscription = async () => (localStorage.getItem('test-push') ? make() : null) as any;
+    PushManager.prototype.subscribe = async () => { localStorage.setItem('test-push', '1'); return make() as any; };
+    Notification.requestPermission = async () => 'granted';
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+  });
+  const page = await context.newPage(), problems: string[] = [];
+  page.on('console', (m) => { if (/Content Security|service worker/i.test(m.text())) problems.push(m.text()); });
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('employee2');
+  await page.getByLabel('Password').fill('DevPassword#2026');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.locator('header.top')).toBeVisible();
+  await page.goto('/profile');
+  const panel = page.locator('section.panel', { hasText: /Messages on this device|මෙම උපාංගයට පණිවිඩ/ }), button = panel.getByRole('button'), badge = panel.locator('.badge');
+  await button.click();
+  await expect(badge).toHaveClass(/ok/);
+  const devices = async () => (await (await page.request.get('/api/v1/push')).json()).data.devices.length;
+  expect(await devices()).toBe(1);
+  await page.reload();
+  await expect(badge).toHaveClass(/ok/);
+  await page.screenshot({ path: 'test-results/shots/push.png' });
+
+  // A browser without a screen does not list its notifications, so the worker's own call is recorded.
+  const worker = context.serviceWorkers().find((w) => w.url().endsWith('/sw.js'))!;
+  await worker.evaluate(() => { const w = self as any, show = w.registration.showNotification.bind(w.registration); w.shown = []; w.registration.showNotification = (title: string, o: any) => { w.shown.push([title, o.data.link]); return show(title, o); }; });
+  const cdp = await context.newCDPSession(page), found = new Promise<string>((r) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e: any) => { for (const x of e.registrations) if (x.scopeURL === 'http://localhost:3100/') r(x.registrationId); }));
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:3100', registrationId: await found, data: JSON.stringify({ title: 'Courier message', link: '/passes', tag: '1' }) });
+  await expect.poll(() => worker.evaluate(() => (self as any).shown)).toEqual([['Courier message', '/passes']]);
+
+  await button.click();
+  await expect(badge).not.toHaveClass(/ok/);
+  expect(await devices()).toBe(0);
+  expect(problems).toEqual([]);
+  await context.close();
+});

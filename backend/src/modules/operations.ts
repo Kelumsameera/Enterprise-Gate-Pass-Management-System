@@ -1,4 +1,5 @@
 // Notifications, incidents, dashboard, audit log, settings, health and the live event stream.
+import type { Dashboard, Health, NextStep, Preferences } from '../../../shared/api.ts';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { MANDATORY_EVENTS, NOTIFICATION_CATEGORIES, PASS_TYPES, PENDING_STATUSES, type NotificationCategory } from '../../../shared/domain.ts';
@@ -12,6 +13,7 @@ import { audit, checkAudit, unsealed } from '../services/audit.ts';
 import { emit, live, liveClients, subscribe } from '../services/events.ts';
 import { stored } from '../services/files.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
+import { pushConfigured } from '../services/push.ts';
 import { scannerConfigured } from '../services/scan.ts';
 import { googleConfigured } from '../services/google.ts';
 import { getLogo, getSettings, settingsSchema, settingsVersion } from '../services/settings.ts';
@@ -56,7 +58,7 @@ route('POST /notifications/clear', {
 });
 route('GET /notifications/preferences', {
   summary: 'My email preferences',
-  handler: async ({ user }) => {
+  handler: async ({ user }): Promise<Preferences> => {
     const [templates, me] = await Promise.all([c.notification_templates.find().sort({ _id: 1 }).toArray(), c.users.findOne({ _id: user.id })]);
     return { emailAvailable: mailConfigured() && !!user.email, items: templates.map((t) => ({ eventType: t._id, mandatory: MANDATORY_EVENTS.includes(t._id), email: MANDATORY_EVENTS.includes(t._id) ? t.emailEnabled : me!.emailPreferences[t._id] ?? t.emailEnabled })) };
   },
@@ -115,7 +117,6 @@ route('POST /incidents/:id/resolve', {
 const when = (...all: object[]) => ({ $sum: { $cond: [{ $and: all }, 1, 0] } });
 const is = (field: string, ...values: unknown[]) => ({ $in: ['$' + field, values] });
 
-interface NextStep { kind: 'OVERDUE' | 'SENT_BACK' | 'DUE_SOON' | 'ACKNOWLEDGE' | 'DRAFT' | 'UNFINISHED' | 'APPROVER_LATE'; type: string; passId: number | null; passNo: string | null; title: string | null; at: Date | null; note: string | null }
 /** What this person has to do themselves, the most urgent first. */
 async function nextSteps(u: User): Promise<NextStep[]> {
   const now = Date.now(), soon = now + getSettings()['pass.due_soon_minutes'] * 60_000, fields = { passNo: 1, type: 1, title: 1, status: 1, returnDueAt: 1, returnRequired: 1, sentBack: 1, approvals: 1, updatedAt: 1, createdAt: 1, requesterId: 1 };
@@ -137,7 +138,7 @@ async function nextSteps(u: User): Promise<NextStep[]> {
 
 route('GET /dashboard', {
   summary: 'Role-based summary. Sections appear only for permissions held.',
-  handler: async ({ user }) => {
+  handler: async ({ user }): Promise<Dashboard> => {
     const all = can(user, 'pass.view.all'), scoped = all || can(user, 'pass.view.department');
     const departments = all ? {} : { departmentId: { $in: user.departmentIds } }, now = new Date(), month = new Date(now.getTime() - 30 * 86_400_000), recent = { $gt: ['$createdAt', month] };
     const open = [...PENDING_STATUSES, 'ISSUED', 'ACTIVE'], firstDay = day(today(), -13);
@@ -175,7 +176,9 @@ route('GET /dashboard', {
       const d = new Date(firstDay.getTime() + i * 86_400_000 + 5.5 * 3600_000).toISOString().slice(0, 10), m = moved.find((x) => x._id === d);
       return { day: d, entries: m?.entries ?? 0, exits: m?.exits ?? 0 };
     });
-    return { next, mine, approvals: { pending }, passes: passes || null, trend: trend || null, byType: byType || null, admin: admin || null, security: security || null, flow: flow || null, guardroom: guardroom.map(row) };
+    // The database driver does not know the fields of an aggregation, so they are named here once.
+    const typed = <K extends keyof Dashboard>(_: K, v: unknown) => (v || null) as Dashboard[K];
+    return { next, mine: typed('mine', mine), approvals: { pending }, passes: typed('passes', passes), trend: trend || null, byType: typed('byType', byType), admin: admin || null, security: typed('security', security), flow: typed('flow', flow), guardroom: typed('guardroom', guardroom.map(row)) };
   },
 });
 
@@ -263,7 +266,7 @@ route('GET /health/ready', {
 });
 route('GET /health', {
   summary: 'Detailed system health', perm: 'system.health',
-  handler: async () => {
+  handler: async (): Promise<Health> => {
     const start = performance.now();
     await database.command({ ping: 1 });
     const databaseMs = Math.round((performance.now() - start) * 10) / 10;
@@ -272,7 +275,7 @@ route('GET /health', {
     const status = Object.fromEntries((await c.system_status.find().toArray()).map(({ _id, ...s }) => [_id, s]));
     const backupAge = status.backup ? Date.now() - status.backup.at.getTime() : null;
     return { databaseBytes: stats.storageSize + stats.indexSize, queuedEvents, failedDeliveries, unsealedAudit: waiting.length, failures: failures.map(({ email, ...n }) => ({ ...row(n), ...email })),
-      databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(), virusScanner: scannerConfigured(), notScanned, quarantined,
+      databaseMs, uptimeSeconds: Math.round(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1048576), dbConnections: connections, liveClients: liveClients(), emailConfigured: mailConfigured(), virusScanner: scannerConfigured(), pushConfigured: pushConfigured(), notScanned, quarantined,
       deploymentMode: config.DEPLOYMENT_MODE, gateMovements: config.gateMovements,
       lastBackupAt: status.backup?.at ?? null, backupLate: backupAge === null || backupAge > 26 * 3_600_000, auditCheck: status.audit ?? null };
   },

@@ -1,5 +1,6 @@
 // Answers people keep for themselves: the request they are filling in, request templates and report filters.
 // Everything is encrypted as one block, because a request can hold contact numbers. Nobody but the owner can read it.
+import type { SavedItem } from '../../../shared/api.ts';
 import { z } from 'zod';
 import { APPROVAL_TYPES, type PassType } from '../../../shared/domain.ts';
 import { FIELDS } from '../../../shared/fields.ts';
@@ -25,7 +26,7 @@ export const forgetUnfinished = (t: Tx, userId: number, type: string, passId: nu
 
 route('GET /saved', {
   summary: 'My unfinished request, request templates or saved report filters', query: z.object({ kind: z.enum(['DRAFT', 'TEMPLATE', 'REPORT']), type: z.string().max(40).optional(), passId: z.coerce.number().int().min(0).optional() }),
-  handler: async ({ user, query: q }) => {
+  handler: async ({ user, query: q }): Promise<SavedItem[]> => {
     const rows = await c.saved_items.find({ userId: user.id, kind: q.kind, ...(q.type && { type: q.type }), ...(q.kind === 'DRAFT' && { passId: q.passId ?? 0 }) }).sort({ name: 1, _id: 1 }).toArray();
     return rows.flatMap((r) => {
       try { return [{ id: r._id, type: r.type, name: r.name, version: r.version, updatedAt: r.updatedAt, data: JSON.parse(decrypt(r.dataEnc)) }]; } catch { return []; } // written with an earlier key

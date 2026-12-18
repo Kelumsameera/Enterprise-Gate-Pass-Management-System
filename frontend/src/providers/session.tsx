@@ -8,6 +8,7 @@ import { Icon } from '@/components/icons';
 import { Button, Empty, Loading } from '@/components/ui';
 import { forgetKept } from '@/hooks/data';
 import { api, setCsrf, type ApiError } from '@/services/api';
+import { checkHere } from '@/services/push';
 import { languageChosen, pageLanguage, t, useLanguage } from '@/i18n';
 import type { Tone } from '@/utils/format';
 
@@ -46,6 +47,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const saved = me && (me.user.language ?? (languageChosen() ? null : me.settings.language));
   useEffect(() => { if (saved && saved !== pageLanguage()) setLang(saved); }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (accent) document.documentElement.style.setProperty('--accent', accent); }, [accent]);
+
+  useEffect(() => { if (userId) void checkHere().catch(() => {}); }, [userId]);
 
   // One live connection per tab. Everything is refetched after a reconnect, so missed events do not matter.
   useEffect(() => {

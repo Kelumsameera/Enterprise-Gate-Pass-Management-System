@@ -21,6 +21,7 @@
     "db:restore": "npm run db:restore -w backend --",
     "migrate": "npm run migrate -w backend",
     "seed:dev": "npm run seed:dev -w backend",
+    "push:keys": "npm run push:keys -s -w backend",
     "key:rotate": "npm run key:rotate -w backend --",
     "users:check": "npm run users:check -w backend",
     "admin:create": "npm run admin:create -w backend",

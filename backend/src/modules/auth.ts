@@ -75,6 +75,7 @@ route('POST /auth/logout', {
   summary: 'End the current session',
   handler: async ({ res, user, requestId, ip }) => {
     await c.sessions.updateOne({ _id: res.locals.session.id }, { $set: { revokedAt: new Date() } });
+    await c.push_devices.deleteMany({ sessionId: res.locals.session.id });
     await audit(db, { user, requestId, ip }, 'auth.logout', 'user', user.id);
     clearCookie(res);
   },

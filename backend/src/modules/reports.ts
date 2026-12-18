@@ -1,3 +1,4 @@
+import type { ReportInfo } from '../../../shared/api.ts';
 import { z } from 'zod';
 import { ALL_TYPES, PASS_STATUSES, PENDING_STATUSES, vehicleKey, words } from '../../../shared/domain.ts';
 import { c, db, type Name } from '../database/db.ts';
@@ -194,7 +195,7 @@ async function run(key: string, r: Report, f: Filters, u: User, sort: string | u
 const group = (key: string) => /vehicle|distance|journey|meter/.test(key) ? 'Vehicles and distance' : /returnable|scrap|shipments/.test(key) ? 'Goods' : /^(audit|incidents|incident-summary|deliveries)$/.test(key) ? 'Security and system' : /movements|guardroom|gates/.test(key) ? 'Movements' : 'Requests and approvals';
 route('GET /reports', {
   summary: 'Reports available to me', perm: 'report.view',
-  handler: ({ user }) => Object.entries(REPORTS).filter(([, r]) => allowed(user, r)).map(([key, r]) => ({ key, group: tr(group(key)), title: tr(r.title), filters: r.filters })),
+  handler: ({ user }): ReportInfo[] => Object.entries(REPORTS).filter(([, r]) => allowed(user, r)).map(([key, r]) => ({ key, group: tr(group(key)), title: tr(r.title), filters: r.filters })),
 });
 const query = z.object({ ...pageQuery, from: z.iso.date().optional(), to: z.iso.date().optional(), type: z.enum(ALL_TYPES).optional(), departmentId: z.coerce.number().int().optional(), gateId: z.coerce.number().int().optional(),
   ownership: z.enum(['COMPANY_VEHICLE', 'HIRED_VEHICLE']).optional(), vehicle: z.string().trim().max(30).optional(), status: z.enum(PASS_STATUSES).optional(),

@@ -23,7 +23,7 @@ const QUIET = /^(console\.\w+|log|Error|match|limit|new RegExp)$/;
 for (const f of globSync('backend/src/{.,integrations,jobs,middleware,modules,services,utils,workflows}/*.ts')) scan(f, (n) => {
   if (ts.isCallExpression(n) && /^(tr|invalid|conflict|forbidden|notFound)$/.test(n.expression.getText()) && n.arguments[0]) for (const x of literals(n.arguments[0])) add(x, f);
   const s = text(n);
-  if (!s || /^(Helvetica|Cache-|Success:|Error:|Gate Pass Management System API)/.test(s) || !/^([A-Z][a-z]+([ .,:'?-]|$)|A |\{\w+\} )/.test(s)) return;
+  if (!s || /^(Helvetica|Cache-|Content-Encoding|Success:|Error:|Gate Pass Management System API)/.test(s) || !/^([A-Z][a-z]+([ .,:'?-]|$)|A |\{\w+\} )/.test(s)) return;
   for (let p = n.parent, c = n; p; c = p, p = p.parent) {
     if (ts.isImportDeclaration(p) || ts.isTypeNode(p) || (ts.isPropertyAssignment(p) && (p.name === c || p.name.getText() === 'summary'))) return;
     if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && QUIET.test(p.expression.getText())) return;

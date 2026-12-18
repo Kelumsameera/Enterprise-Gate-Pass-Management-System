@@ -28,6 +28,10 @@ const env = z
     // When set, only requests that carry it are answered. The public web app adds it, so nobody can go around the web app.
     PROXY_SECRET: z.string().refine((s) => !s || s.length >= 32, 'must have at least 32 characters').default(''),
     RUN_JOBS: z.enum(['true', 'false']).default('true'),
+    // Optional push messages. Keys: npm run push:keys. The subject is a mailto: or https: address of the administrator.
+    VAPID_PUBLIC_KEY: z.string().refine((s) => !s || (Buffer.from(s, 'base64url').length === 65 && Buffer.from(s, 'base64url')[0] === 4), 'must be a P-256 public key from "npm run push:keys"').default(''),
+    VAPID_PRIVATE_KEY: z.string().refine((s) => !s || Buffer.from(s, 'base64url').length === 32, 'must be a P-256 private key from "npm run push:keys"').default(''),
+    VAPID_SUBJECT: z.string().regex(/^((mailto:|https:\/\/).+)?$/, 'must start with mailto: or https://').default(''),
     // Optional virus scanner for uploads: tcp://host:3310 of a clamd server. Uploads are refused while it cannot answer.
     CLAMAV_URL: z.string().regex(/^(tcp:\/\/[^/]+)?$/, 'must look like tcp://host:3310').default(''),
   })
@@ -35,6 +39,7 @@ const env = z
   .refine((e) => e.NODE_ENV !== 'production' || e.MONGODB_URI.startsWith('mongodb+srv:') || /[?&]tls=true/.test(e.MONGODB_URI), { path: ['MONGODB_URI'], message: 'must use TLS in production' })
   .refine((e) => !e.SMTP_URL || (/^smtps?:/.test(e.SMTP_URL) && URL.canParse(e.SMTP_URL) && e.MAIL_FROM), { path: ['SMTP_URL'], message: 'must start with smtp:// or smtps://, and MAIL_FROM must be set too' })
   .refine((e) => !e.GOOGLE_CLIENT_ID === !e.GOOGLE_CLIENT_SECRET, { path: ['GOOGLE_CLIENT_ID'], message: 'and GOOGLE_CLIENT_SECRET must be set together' })
+  .refine((e) => !e.VAPID_PUBLIC_KEY === !e.VAPID_PRIVATE_KEY && !e.VAPID_PUBLIC_KEY === !e.VAPID_SUBJECT, { path: ['VAPID_PUBLIC_KEY'], message: ', VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together' })
   .safeParse(process.env);
 
 if (!env.success) {

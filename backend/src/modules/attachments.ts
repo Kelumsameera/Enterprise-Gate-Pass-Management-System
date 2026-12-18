@@ -1,3 +1,4 @@
+import type { QuarantinedFile } from '../../../shared/api.ts';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { c, nextId, tx, type Tx } from '../database/db.ts';
@@ -114,7 +115,7 @@ route('GET /attachments/:id', {
 
 route('GET /quarantine', {
   summary: 'Stored files in which the virus scanner found something', perm: 'system.health',
-  handler: async () => {
+  handler: async (): Promise<QuarantinedFile[]> => {
     const found = await stored.find({ 'metadata.scan': 'INFECTED' }).sort({ 'metadata.scannedAt': -1 }).limit(100).toArray();
     const rows = await c.attachments.find({ fileId: { $in: found.map((f) => f._id) } }).toArray();
     await joinAll(rows, [['gate_passes', 'passId', 'passNo', 'passNo']]);

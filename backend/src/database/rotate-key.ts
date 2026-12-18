@@ -13,7 +13,7 @@ import { c, client, database, db, type Name } from './db.ts';
 const stop = (message: string): never => { throw new Error(message); };
 const PRIVATE = [...new Set(ALL_TYPES.flatMap((t) => (FIELDS[t as keyof typeof FIELDS] ?? []).filter((f) => f.kind === 'private').map((f) => `details.${f.key}`)))];
 /** Every encrypted field. `list` is an array whose entries hold the value in `enc`. */
-const ENCRYPTED: [from: Name, fields: string[], list?: string][] = [['users', ['mfaSecretEnc']], ['saved_items', ['dataEnc']], ['gate_passes', ['visitor.contactEnc', ...PRIVATE], 'qr']];
+const ENCRYPTED: [from: Name, fields: string[], list?: string][] = [['users', ['mfaSecretEnc']], ['saved_items', ['dataEnc']], ['push_devices', ['dataEnc']], ['gate_passes', ['visitor.contactEnc', ...PRIVATE], 'qr']];
 const at = (o: any, path: string) => path.split('.').reduce((x, k) => x?.[k], o);
 
 export async function rotate(oldKey: string, newKey: string, apply: boolean) {

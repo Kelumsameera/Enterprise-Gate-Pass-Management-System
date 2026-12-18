@@ -12,7 +12,7 @@ export const database = client.db(config.dbName);
 
 export const COLLECTIONS = ['departments', 'employees', 'users', 'account_requests', 'roles', 'permissions', 'sessions', 'password_tokens', 'gates', 'vehicles', 'workflows', 'pass_reasons', 'gate_passes',
   'gate_movements', 'gate_verifications', 'approval_delegations', 'attachments', 'security_incidents', 'app_events', 'live_events', 'notifications', 'notification_templates',
-  'system_settings', 'audit_logs', 'audit_seals', 'audit_anchors', 'retention_policies', 'legal_holds', 'counters', 'leases', 'rate_limits', 'saved_items', 'database_migrations', 'system_status'] as const;
+  'system_settings', 'audit_logs', 'audit_seals', 'audit_anchors', 'retention_policies', 'legal_holds', 'counters', 'leases', 'rate_limits', 'saved_items', 'push_devices', 'database_migrations', 'system_status'] as const;
 export type Name = (typeof COLLECTIONS)[number];
 /** Documents keep the numeric ids of the original system in _id; row() renames it to id for the API. */
 export const c = Object.fromEntries(COLLECTIONS.map((n) => [n, database.collection<any>(n)])) as Record<Name, ReturnType<typeof database.collection<any>>>;

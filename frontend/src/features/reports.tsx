@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import type { Json, ReportInfo, SavedItem } from '@shared/api';
 import { PASS_STATUSES, PASS_TYPES } from '@shared/domain';
 import { Bars } from '@/components/charts';
 import { Button, DateInput, Input, Loaded, PageHead, Pager, Panel, Select, Table } from '@/components/ui';
@@ -19,10 +20,10 @@ function range(p: string) {
 
 export function Reports() {
   const { can, toast } = useSession();
-  const list = useData<any[]>('/reports'), departments = useData<any[]>('/departments'), gates = useData<any[]>('/gates');
+  const list = useData<ReportInfo[]>('/reports'), departments = useData<any[]>('/departments'), gates = useData<any[]>('/gates');
   const [key, setKey] = useState('movements'), [period, setPeriod] = useState('6');
   const [q, setQ] = useState<Record<string, any>>(() => ({ page: 1, dir: 'desc', ...range('6') }));
-  const kept = useData<any[]>('/saved?kind=REPORT'), [keptId, setKeptId] = useState(''), [naming, setNaming] = useState(false);
+  const kept = useData<Json<SavedItem>[]>('/saved?kind=REPORT'), [keptId, setKeptId] = useState(''), [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(''), [language, setLanguage] = useState('');
   const d = useData<any[]>(`/reports/${key}` + qs(q)), m = d.meta;
   const filters: string[] = list.data?.find((r) => r.key === key)?.filters ?? [];

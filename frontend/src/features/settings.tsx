@@ -1,6 +1,7 @@
 'use client';
 // Central administration settings. The server checks every value again.
 import Link from 'next/link';
+import type { Health as HealthAnswer, Json, QuarantinedFile } from '@shared/api';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PASS_TYPES, type NotificationCategory } from '@shared/domain';
 import { FIELDS } from '@shared/fields';
@@ -109,11 +110,11 @@ function Templates() {
     {form && <TemplateForm tpl={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); d.reload(); }} />}</Loaded>;
 }
 function Health() {
-  const { can, toast } = useSession(), d = useData('/health'), h = d.data, [sending, setSending] = useState(false);
+  const { can, toast } = useSession(), d = useData<Json<HealthAnswer>>('/health'), h = d.data, [sending, setSending] = useState(false);
   const test = async () => { setSending(true); await api.post('/settings/test-email').then((r) => toast(say('Test email sent to {sentTo}.', { sentTo: r.sentTo })), (e) => toast(e.message, 'bad')); setSending(false); };
   return <Loaded of={d}>{h && <div className="body stack"><Facts items={[[t('Database response'), t('{databaseMs} ms', { databaseMs: h.databaseMs })], [t('Database size'), t('{v} MB', { v: (h.databaseBytes / 1048576).toFixed(1) })], [t('Database connections'), h.dbConnections], [t('API memory'), t('{memoryMb} MB', { memoryMb: h.memoryMb })], [t('API running for'), t('{v} h {v2} min', { v: Math.floor(h.uptimeSeconds / 3600), v2: Math.floor((h.uptimeSeconds % 3600) / 60) })],
     [t('Live screens connected'), h.liveClients], [t('Events waiting'), h.queuedEvents], [t('Failed emails'), h.failedDeliveries], [t('Audit records not yet sealed'), h.unsealedAudit], [t('Email'), h.emailConfigured ? t('Configured') : t('Not configured')],
-      [t('Virus scanner'), h.virusScanner ? t('Configured') : t('Not configured')], [t('Files not scanned yet'), h.notScanned], [t('Files in quarantine'), h.quarantined],
+      [t('Virus scanner'), h.virusScanner ? t('Configured') : t('Not configured')], [t('Messages on devices'), h.pushConfigured ? t('Configured') : t('Not configured')], [t('Files not scanned yet'), h.notScanned], [t('Files in quarantine'), h.quarantined],
       [t('Last checked backup'), h.lastBackupAt ? dateTime(h.lastBackupAt) : t('None recorded')],
       [t('Audit chain'), h.auditCheck ? `${h.auditCheck.ok ? t('Intact') : t('Broken')} (${dateTime(h.auditCheck.at)})` : t('Not checked yet')]]} />
     {h.backupLate && <Alert tone="warn">{t('No checked backup in the last 26 hours. Run the backup and check that it finishes.')}</Alert>}
@@ -123,7 +124,7 @@ function Health() {
 }
 /** Files in which the scanner found something. They stay closed until an administrator deletes them. */
 function Quarantine({ onDone }: { onDone: () => void }) {
-  const { can, toast } = useSession(), d = useData<any[]>('/quarantine'), [drop, setDrop] = useState<any>(null);
+  const { can, toast } = useSession(), d = useData<Json<QuarantinedFile>[]>('/quarantine'), [drop, setDrop] = useState<Json<QuarantinedFile> | null>(null);
   return <><Alert tone="bad">{t('The virus scanner found a problem in stored files. Nobody can open them.')}</Alert><Loaded of={d}><Table caption={t('Files in quarantine')} rows={d.data ?? []} columns={[{ label: t('File'), render: (r) => r.filename }, { label: t('Pass no.'), render: (r) => r.passNo },
     { label: t('Found'), render: (r) => <span translate="no">{r.virus}</span> }, { label: t('Time'), render: (r) => dateTime(r.foundAt) }, { label: '', render: (r) => can('settings.manage') ? <Button onClick={() => setDrop(r)}>{t('Delete')}</Button> : null }]} /></Loaded>
     {drop && <Confirm title={t('Delete this file for good?')} text={drop.filename} label={t('Delete')} onClose={() => setDrop(null)} onConfirm={async () => { await api.del(`/quarantine/${drop.id}`); toast(say('File deleted.')); d.reload(); onDone(); }} />}</>;

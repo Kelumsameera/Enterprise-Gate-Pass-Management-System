@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { Json, SavedItem } from '@shared/api';
 import { Alert, Button, Input, Modal, FormActions, Select } from '@/components/ui';
 import { useData, useForm } from '@/hooks/data';
 import { useSession } from '@/providers/session';
@@ -8,7 +9,7 @@ import { say, t } from '@/i18n';
 import { dateTime, fromInput, toInput } from '@/utils/format';
 
 type Answers = Record<string, any>;
-interface Saved { id: number; type: string; name: string; version: number; updatedAt: string; data: Answers }
+type Saved = Json<SavedItem>;
 
 /** Keeps the request being filled in on the server, so a closed page, an empty battery or another device loses nothing. */
 export function useUnfinished(type: string, passIdRef: RefObject<number | null>, values: Answers, set: (v: Answers) => void) {
@@ -69,7 +70,8 @@ export function useUnfinished(type: string, passIdRef: RefObject<number | null>,
   const view = found ? <Alert tone="info"><div className="row"><span className="grow">{t('You have an unfinished request from {at}.', { at: dateTime(found.updatedAt) })}</span>
     <Button variant="primary" onClick={() => { version.current = found.version; ready.current = true; set(found.data); setNote({ at: found.updatedAt }); setFound(null); }}>{t('Continue')}</Button>
     <Button onClick={() => void api.del(`/saved/${found.id}`).catch(() => {}).then(() => { version.current = 0; ready.current = true; setFound(null); void send(); })}>{t('Start again')}</Button></div></Alert> : null;
-  const status = <span className="muted small" role="status">{note.problem ?? (note.at ? t('Saved automatically, {at}', { at: dateTime(note.at) }) : '')}</span>;
+  const [start] = useState(values), waiting = found && values !== start ? t('Your answers are not saved yet. Choose Continue or Start again at the top of the page.') : '';
+  const status = <span className="muted small" role="status">{waiting || (note.problem ?? (note.at ? t('Saved automatically, {at}', { at: dateTime(note.at) }) : ''))}</span>;
   return { view, status, hold, inPass };
 }
 

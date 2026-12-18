@@ -1,4 +1,5 @@
 // Approval decisions, delegation, workflow configuration.
+import type { ApprovalItem } from '../../../shared/api.ts';
 import { z } from 'zod';
 import { ALL_TYPES, APPROVAL_TYPES, PASS_TYPES, PENDING_STATUSES, type PassType } from '../../../shared/domain.ts';
 import { c, db, nextId, row, tx } from '../database/db.ts';
@@ -50,7 +51,7 @@ route('GET /approvals', {
       // The counts and choices describe everything waiting, whatever is filtered now.
       pending ? c.gate_passes.aggregate([...base, { $facet: { counts: [{ $group: { _id: null, all: { $sum: 1 }, late: { $sum: { $cond: [{ $and: [{ $ne: ['$dueAt', null] }, { $lt: ['$dueAt', now] }] }, 1, 0] } }, escalated: { $sum: { $cond: [{ $eq: [{ $type: '$a.escalatedAt' }, 'date'] }, 1, 0] } } } }, { $unset: '_id' }],
         types: [{ $group: { _id: '$type' } }, { $sort: { _id: 1 } }], departments: [{ $group: { _id: '$departmentId' } }, ...join('departments', '_id', 'name'), { $sort: { name: 1 } }] } }]).toArray() : []]);
-    return new Page(rows.map(row), { page: q.page, pageSize: q.pageSize, total: n?.n ?? 0, at: now,
+    return new Page(rows.map((r) => row(r) as ApprovalItem), { page: q.page, pageSize: q.pageSize, total: n?.n ?? 0, at: now,
       ...(all && { counts: all.counts[0] ?? { all: 0, late: 0, escalated: 0 }, types: all.types.map((x: any) => x._id), departments: all.departments.map(row) }) });
   },
 });
