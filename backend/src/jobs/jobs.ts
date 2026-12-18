@@ -3,6 +3,7 @@ import { MANDATORY_EVENTS, PENDING_STATUSES } from '../../../shared/domain.ts';
 import { translate, type Language } from '../../../shared/i18n.ts';
 import { config } from '../config/config.ts';
 import { c, db, lease, nextId, tx } from '../database/db.ts';
+import { usersWith } from '../services/access.ts';
 import { checkAudit, sealAudit } from '../services/audit.ts';
 import { emit, live } from '../services/events.ts';
 import { mailConfigured, sendMail } from '../services/mail.ts';
@@ -74,7 +75,7 @@ async function returnReminders() {
   for (const r of rows.filter(state).slice(0, 200)) await tx(async (t) => {
     const p = await lockPass(t, r._id), due = state(p);
     if (!due) return;
-    const approvers = due === 'late' ? p.approvals.flatMap((a) => a.decidedBy ?? []) : [];
+    const approvers = due === 'late' ? p.approvals.flatMap((a) => (a.status === 'APPROVED' && a.decidedBy) || []) : [];
     p[due === 'late' ? 'overdueNotifiedAt' : 'dueSoonNotifiedAt'] = new Date();
     await emit(t, due === 'late' ? 'RETURN_OVERDUE' : 'RETURN_DUE_SOON', [...holders(p), ...approvers], eventInfo(p));
     await live(t, { topic: 'movements', departmentId: p.departmentId, gateId: p.gateId, users: holders(p) });
@@ -92,7 +93,8 @@ async function approvalReminders() {
       if (again) a.remindedAt = new Date();
       if (up) {
         a.escalatedAt = new Date();
-        const more = await c.users.find({ roleIds: a.escalationRoleId, status: 'ACTIVE', _id: { $nin: [...holders(p), ...a.assignees] } }, { ...t.o, projection: { _id: 1 } }).toArray();
+        // Only people who may decide: a role without that right could open the request but do nothing with it.
+        const more = await usersWith(t, 'approval.decide', { roleIds: a.escalationRoleId, status: 'ACTIVE', _id: { $nin: [...holders(p), ...a.assignees] } });
         a.assignees.push(...more.map((u) => u._id));
       }
       if (up || again) await emit(t, 'APPROVAL_REQUIRED', a.assignees, eventInfo(p));

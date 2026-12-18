@@ -14,7 +14,7 @@ import { decrypt, encrypt } from '../utils/crypto.ts';
 import { conflict, forbidden, invalid, notFound } from '../utils/errors.ts';
 import { lang } from '../utils/language.ts';
 import { and, between, contains, join, list, today } from '../utils/query.ts';
-import { assignedTo, canDecide } from '../workflows/approvals.ts';
+import { assignedTo, canDecide, respondBy } from '../workflows/approvals.ts';
 import { incident } from '../workflows/movements.ts';
 import { mayComplete, mayCorrect } from '../workflows/vehicles.ts';
 import { eventInfo, holders, issueToken, lockPass, requiresModule, setStatus, submitPass, type Pass } from '../workflows/lifecycle.ts';
@@ -93,7 +93,8 @@ export async function passDetail(u: User, id: number, atGate = false): Promise<a
   return { ...row(d), overdue: isOverdue(p), workflowMode: workflowMode(p.type), facts: factsOf(p, new Map([[p.responsibleEmployeeId, responsibleName]]), { contacts, business: insider && (p.type !== 'SCRAP_SELLING' || money) }),
     attachments: p.type !== 'EMPLOYEE' || beyond ? p.attachments : [], saleValue: money && p.type === 'SCRAP_SELLING' ? Math.round(p.items.reduce((n: number, i: any) => n + (i.value ?? 0), 0) * 100) / 100 : null,
     recipients: p.recipients?.map((x: number) => ({ name: name(x), acknowledgedAt: p.acknowledged?.find((a: any) => a.userId === x)?.at ?? null })),
-    approvals: p.approvals.map((a: any) => ({ id: a.id, name: (si && a.nameSi) || a.name, status: a.status, decidedBy: name(a.decidedBy), onBehalfOf: name(a.onBehalfOf), decidedAt: a.decidedAt, comment: a.comment, assignees: a.assignees.map(name), canDecide: canDecide(u, p, a) })),
+    sentBack: p.sentBack ? { note: p.sentBack.note, at: p.sentBack.at, by: name(p.sentBack.by) } : null,
+    approvals: p.approvals.map((a: any) => ({ id: a.id, round: a.round ?? 1, dueAt: a.status === 'PENDING' ? respondBy(a) : null, escalatedAt: a.escalatedAt ?? null, name: (si && a.nameSi) || a.name, status: a.status, decidedBy: name(a.decidedBy), onBehalfOf: name(a.onBehalfOf), decidedAt: a.decidedAt, comment: a.comment, assignees: a.assignees.map(name), canDecide: canDecide(u, p, a) })),
     history: p.history.map((h: any) => ({ to: h.to, at: h.at, actor: name(h.actorId), note: h.note })),
     actions: {
       edit: own && p.status === 'DRAFT',

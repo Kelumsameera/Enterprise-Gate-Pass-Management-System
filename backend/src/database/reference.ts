@@ -44,6 +44,7 @@ export const TEMPLATES: [type: string, title: string, body: string, titleSi: str
   ['APPROVAL_REQUIRED', 'Approval required: {passNo}', '{requester} submitted a {type} gate pass that needs your decision.', 'අනුමැතිය අවශ්‍යයි: {passNo}', '{requester} ඉදිරිපත් කළ {type} ගේට් පාස් ඉල්ලීමට ඔබේ තීරණය අවශ්‍යයි.'],
   ['PASS_SUBMITTED', 'Request submitted: {passNo}', 'Your {type} gate pass request was submitted for approval.', 'ඉල්ලීම ඉදිරිපත් කළා: {passNo}', 'ඔබේ {type} ගේට් පාස් ඉල්ලීම අනුමැතිය සඳහා ඉදිරිපත් කළා.'],
   ['PASS_STEP_APPROVED', 'Approved at one level: {passNo}', '{step} was completed. The request has moved to the next level.', 'එක් මට්ටමක අනුමැතිය ලැබුණා: {passNo}', '{step} සම්පූර්ණයි. ඉල්ලීම ඊළඟ මට්ටමට යොමු කළා.'],
+  ['PASS_SENT_BACK', 'Please correct your request: {passNo}', 'What to change: {note}\nEdit the request and submit it again.', 'ඔබේ ඉල්ලීම නිවැරදි කරන්න: {passNo}', 'වෙනස් කළ යුතු දේ: {note}\nඉල්ලීම සංස්කරණය කර නැවත ඉදිරිපත් කරන්න.'],
   ['PASS_REJECTED', 'Request rejected: {passNo}', 'Reason: {note}', 'ඉල්ලීම ප්‍රතික්ෂේප කළා: {passNo}', 'හේතුව: {note}'],
   ['PASS_ISSUED', 'Gate pass issued: {passNo}', 'The digital gate pass is ready to use at the gate.', 'ගේට් පාස් නිකුත් කළා: {passNo}', 'ඩිජිටල් ගේට් පාස් දැන් ගේට්ටුවේදී භාවිත කළ හැකියි.'],
   ['PASS_REVOKED', 'Gate pass revoked: {passNo}', 'Reason: {note}', 'ගේට් පාස් අවසරය අවලංගු කළා: {passNo}', 'හේතුව: {note}'],

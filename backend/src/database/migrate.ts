@@ -143,6 +143,9 @@ const REFERENCE: [version: string, run: () => Promise<void>][] = [['001_referenc
   const [type, title, body, titleSi, bodySi] = TEMPLATES.find((x) => x[0] === 'ACCOUNT_REQUEST')!;
   await put('notification_templates', type, { title, body, titleSi, bodySi, emailEnabled: true });
   await put('system_settings', 'auth.registration', { value: true });
+}], ['006_send_back', async () => {
+  const [type, title, body, titleSi, bodySi] = TEMPLATES.find((x) => x[0] === 'PASS_SENT_BACK')!;
+  await put('notification_templates', type, { title, body, titleSi, bodySi, emailEnabled: true });
 }]];
 
 export async function migrate(withReference = true, later: string[] = []) {

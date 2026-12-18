@@ -1,6 +1,6 @@
 // Approval decisions, delegation, workflow configuration.
 import { z } from 'zod';
-import { APPROVAL_TYPES, PASS_TYPES, PENDING_STATUSES, type PassType } from '../../../shared/domain.ts';
+import { ALL_TYPES, APPROVAL_TYPES, PASS_TYPES, PENDING_STATUSES, type PassType } from '../../../shared/domain.ts';
 import { c, db, nextId, row, tx } from '../database/db.ts';
 import { Page } from '../middleware/page.ts';
 import { can, pageQuery, route } from '../middleware/route.ts';
@@ -11,8 +11,8 @@ import { emit } from '../services/events.ts';
 import { getSettings } from '../services/settings.ts';
 import { conflict, forbidden, notFound } from '../utils/errors.ts';
 import { localName } from '../utils/language.ts';
-import { join, mustExist } from '../utils/query.ts';
-import { activateStep, eventInfo, holders, issueToken, lockPass, setStatus } from './lifecycle.ts';
+import { and, contains, join, mustExist } from '../utils/query.ts';
+import { activateStep, eventInfo, holders, issueToken, lockPass, roundOf, setStatus } from './lifecycle.ts';
 
 /** The user, and anyone who has delegated approvals to them now. */
 const deciders = (u: User) => [u.id, ...u.delegatorIds];
@@ -21,27 +21,45 @@ export const assignedTo = (u: User) => ({ status: { $in: PENDING_STATUSES }, req
   approvals: { $elemMatch: { status: 'PENDING', assignees: { $in: deciders(u) } } } });
 export const canDecide = (u: User, p: any, a: any) => a.status === 'PENDING' && p.requesterId !== u.id && !(u.employeeId && p.employee?.employeeId === u.employeeId) && a.assignees.some((x: number) => deciders(u).includes(x));
 
+/** When a step should be decided: the hours after which it goes to someone else, or else those of the reminder. Steps with neither have no time. */
+export const respondBy = (a: { activatedAt: Date | null; escalateAfterHours?: number | null; remindAfterHours?: number | null }) => {
+  const hours = a.escalateAfterHours ?? a.remindAfterHours;
+  return a.activatedAt && hours ? new Date(a.activatedAt.getTime() + hours * 3600_000) : null;
+};
+/** The same in the database, and never later than the end of the requested time, when the request closes by itself. */
+const dueAt = { $min: [{ $dateAdd: { startDate: '$a.activatedAt', unit: 'hour', amount: { $ifNull: ['$a.escalateAfterHours', '$a.remindAfterHours'] } } }, '$validUntil'] };
+
 route('GET /approvals', {
-  summary: 'Requests waiting for my decision, or my past decisions',
-  query: z.object({ ...pageQuery, view: z.enum(['pending', 'decided']).default('pending') }),
+  summary: 'Requests waiting for my decision, the most urgent first, or my past decisions',
+  query: z.object({ ...pageQuery, view: z.enum(['pending', 'decided']).default('pending'), type: z.enum(ALL_TYPES).optional(), departmentId: z.coerce.number().int().optional(),
+    show: z.enum(['late', 'escalated']).optional(), sort: z.enum(['due', 'starts', 'oldest']).default('due') }),
   handler: async ({ user, query: q }) => {
-    const pending = q.view === 'pending';
+    const pending = q.view === 'pending', now = new Date(), words = q.q && contains(q.q);
     const base = [{ $match: pending ? assignedTo(user) : { 'approvals.decidedBy': user.id } }, { $set: { a: '$approvals' } }, { $unwind: '$a' },
-      { $match: pending ? { 'a.status': 'PENDING', 'a.assignees': { $in: deciders(user) } } : { 'a.decidedBy': user.id } }];
-    const [rows, [n]] = await Promise.all([
-      c.gate_passes.aggregate([...base, { $sort: pending ? { startsAt: 1, 'a.id': 1 } : { 'a.decidedAt': -1 } }, { $skip: (q.page - 1) * q.pageSize }, { $limit: q.pageSize },
+      { $match: pending ? { 'a.status': 'PENDING', 'a.assignees': { $in: deciders(user) } } : { 'a.decidedBy': user.id } }, ...(pending ? [{ $set: { dueAt } }] : [])];
+    const late = { dueAt: { $lt: now } }, escalated = { 'a.escalatedAt': { $type: 'date' } };
+    const filter = { $match: and([q.type && { type: q.type }, q.departmentId && { departmentId: q.departmentId }, pending && q.show === 'late' && late, pending && q.show === 'escalated' && escalated,
+      words && { $or: ['passNo', 'title', 'purpose', 'vehicleNo', 'employee.employeeNo'].map((k) => ({ [k]: words })) }]) };
+    const order: Record<string, 1 | -1> = !pending ? { 'a.decidedAt': -1, 'a.id': -1 } : q.sort === 'due' ? { dueAt: 1, startsAt: 1, 'a.id': 1 } : q.sort === 'oldest' ? { 'a.activatedAt': 1, 'a.id': 1 } : { startsAt: 1, 'a.id': 1 };
+    const [rows, [n], [all]] = await Promise.all([
+      c.gate_passes.aggregate([...base, filter, { $sort: order }, { $skip: (q.page - 1) * q.pageSize }, { $limit: q.pageSize },
         ...join('users', 'requesterId', 'requesterName', 'displayName'), ...join('departments', 'departmentId', 'departmentName'), ...join('pass_reasons', 'reasonId', 'reasonName'),
-        { $project: { _id: '$a.id', passId: '$_id', stepName: localName('a.name'), status: '$a.status', activatedAt: '$a.activatedAt', decidedAt: '$a.decidedAt', comment: '$a.comment', passNo: 1, type: 1, passStatus: '$status',
+        { $project: { _id: '$a.id', passId: '$_id', stepName: localName('a.name'), status: '$a.status', activatedAt: '$a.activatedAt', escalatedAt: '$a.escalatedAt', round: { $ifNull: ['$a.round', 1] }, dueAt: 1, decidedAt: '$a.decidedAt', comment: '$a.comment', passNo: 1, type: 1, passStatus: '$status',
           purpose: 1, startsAt: 1, returnDueAt: 1, title: 1, requesterName: 1, departmentName: 1, reasonName: 1 } }]).toArray(),
-      c.gate_passes.aggregate([...base, { $count: 'n' }]).toArray()]);
-    return new Page(rows.map(row), { page: q.page, pageSize: q.pageSize, total: n?.n ?? 0 });
+      c.gate_passes.aggregate([...base, filter, { $count: 'n' }]).toArray(),
+      // The counts and choices describe everything waiting, whatever is filtered now.
+      pending ? c.gate_passes.aggregate([...base, { $facet: { counts: [{ $group: { _id: null, all: { $sum: 1 }, late: { $sum: { $cond: [{ $and: [{ $ne: ['$dueAt', null] }, { $lt: ['$dueAt', now] }] }, 1, 0] } }, escalated: { $sum: { $cond: [{ $eq: [{ $type: '$a.escalatedAt' }, 'date'] }, 1, 0] } } } }, { $unset: '_id' }],
+        types: [{ $group: { _id: '$type' } }, { $sort: { _id: 1 } }], departments: [{ $group: { _id: '$departmentId' } }, ...join('departments', '_id', 'name'), { $sort: { name: 1 } }] } }]).toArray() : []]);
+    return new Page(rows.map(row), { page: q.page, pageSize: q.pageSize, total: n?.n ?? 0, at: now,
+      ...(all && { counts: all.counts[0] ?? { all: 0, late: 0, escalated: 0 }, types: all.types.map((x: any) => x._id), departments: all.departments.map(row) }) });
   },
 });
 
 route('POST /approvals/:id/decision', {
-  summary: 'Approve or reject an assigned request',
-  body: z.object({ decision: z.enum(['APPROVE', 'REJECT']), comment: z.string().trim().max(500).default('') })
-    .refine((b) => b.decision === 'APPROVE' || b.comment, { path: ['comment'], message: 'Give a reason for the rejection' }),
+  summary: 'Approve or reject an assigned request, or send it back to be corrected and submitted again',
+  body: z.object({ decision: z.enum(['APPROVE', 'SEND_BACK', 'REJECT']), comment: z.string().trim().max(500).default('') })
+    .refine((b) => b.decision !== 'REJECT' || b.comment, { path: ['comment'], message: 'Give a reason for the rejection' })
+    .refine((b) => b.decision !== 'SEND_BACK' || b.comment, { path: ['comment'], message: 'Say what has to be corrected' }),
   handler: async ({ body, id, ...ctx }) => tx(async (t) => {
     const me = ctx.user.id, ref = await c.gate_passes.findOne({ 'approvals.id': id() }, { ...t.o, projection: { _id: 1 } });
     if (!ref) throw notFound('Approval');
@@ -52,15 +70,20 @@ route('POST /approvals/:id/decision', {
     // An assigned visitor host may be any employee; every other step needs the approval permission.
     if (!can(ctx.user, 'approval.decide') && !(a.approverKind === 'HOST' && direct)) throw forbidden();
     if (a.status !== 'PENDING') throw conflict('This request has already been decided or closed.', 'ALREADY_DECIDED');
-    if (getSettings()['approval.distinct_approvers'] && pass.approvals.some((x) => x.decidedBy === me))
+    if (getSettings()['approval.distinct_approvers'] && pass.approvals.some((x) => roundOf(x) === roundOf(a) && x.decidedBy === me))
       throw forbidden('You already approved an earlier level of this request. A different approver must decide this level.');
 
-    const approve = body.decision === 'APPROVE';
+    const approve = body.decision === 'APPROVE', back = body.decision === 'SEND_BACK';
     if (approve && pass.validUntil! < new Date()) throw conflict('The requested time has passed, so this can no longer be approved.');
-    Object.assign(a, { status: approve ? 'APPROVED' : 'REJECTED', decidedBy: me, onBehalfOf: direct ? null : delegator, decidedAt: new Date(), comment: body.comment || null });
-    await audit(t, ctx, approve ? 'approval.approve' : 'approval.reject', 'gate_pass', pass._id, { step: a.name, comment: body.comment, onBehalfOf: a.onBehalfOf });
+    Object.assign(a, { status: approve ? 'APPROVED' : back ? 'SENT_BACK' : 'REJECTED', decidedBy: me, onBehalfOf: direct ? null : delegator, decidedAt: new Date(), comment: body.comment || null });
+    await audit(t, ctx, approve ? 'approval.approve' : back ? 'approval.send_back' : 'approval.reject', 'gate_pass', pass._id, { step: a.name, comment: body.comment, onBehalfOf: a.onBehalfOf });
     const next = pass.approvals.find((x) => x.status === 'WAITING');
-    if (!approve) {
+    if (back) {
+      // The requester corrects the same request: it keeps its number, documents and history, and every level decides again.
+      pass.sentBack = { note: body.comment, by: me, at: a.decidedAt! };
+      await setStatus(t, pass, 'DRAFT', ctx, body.comment);
+      await emit(t, 'PASS_SENT_BACK', [pass.requesterId], eventInfo(pass, { note: body.comment }));
+    } else if (!approve) {
       await setStatus(t, pass, 'REJECTED', ctx, body.comment);
       await emit(t, 'PASS_REJECTED', holders(pass), eventInfo(pass, { note: body.comment }));
     } else if (next) {

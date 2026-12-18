@@ -11,8 +11,10 @@ import { encrypt, randomToken, sha256 } from '../utils/crypto.ts';
 import { conflict, invalid, notFound } from '../utils/errors.ts';
 
 export interface Approval {
-  id: number; workflowId: number; stepNo: number; name: string; nameSi: string | null; approverKind: string; status: 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'VOID'; assignees: number[];
+  id: number; workflowId: number; stepNo: number; name: string; nameSi: string | null; approverKind: string; status: 'WAITING' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SENT_BACK' | 'VOID'; assignees: number[];
   activatedAt: Date | null; decidedBy: number | null; onBehalfOf: number | null; decidedAt: Date | null; comment: string | null;
+  /** Counts submissions: 1, then one more after every correction. Older records have none and count as 1. */
+  round?: number;
   remindAfterHours: number | null; escalateAfterHours: number | null; escalationRoleId: number | null; remindedAt: Date | null; escalatedAt: Date | null;
 }
 export interface Item { id: number; lineNo: number; code: string; description: string; serialNo: string | null; condition: string | null; quantity: number; uom: string; returnedQty: number; [other: string]: any }
@@ -27,6 +29,8 @@ export interface Pass {
   meter?: Meter;
   /** Guardroom records: who is informed. */
   recipients?: number[]; acknowledged?: { userId: number; at: Date }[];
+  /** Why an approver sent the request back. Cleared when it is submitted again. */
+  sentBack?: { note: string; by: number; at: Date } | null;
   items: Item[]; approvals: Approval[]; history: any[]; qr: { hash: string; enc: string; createdAt: Date; revokedAt: Date | null }[];
   movementCount: number; lastMovementAt: Date | null; firstMovementAt: Date | null; firstGateId: number | null;
   [other: string]: any;
@@ -57,11 +61,11 @@ export async function setStatus(t: Tx, pass: Pass, to: PassStatus, actor: Actor 
   const now = new Date(), from = pass.status;
   pass.history.push({ from, to, at: now, actorId: actor?.user?.id ?? null, note });
   pass.status = to;
-  if (note) pass.closedReason = note;
+  if (note && to !== 'DRAFT') pass.closedReason = note;
   if (to === 'ISSUED') pass.issuedAt = now;
   if (to === 'COMPLETED') pass.completedAt = now;
-  if (CLOSED.includes(to)) {
-    revokeTokens(pass);
+  if (CLOSED.includes(to)) revokeTokens(pass);
+  if (CLOSED.includes(to) || to === 'DRAFT') {
     for (const a of pass.approvals) if (a.status === 'WAITING' || a.status === 'PENDING') a.status = 'VOID';
   }
   await audit(t, actor, 'pass.' + to.toLowerCase(), 'gate_pass', pass._id, { status: to, note }, { status: from });
@@ -113,6 +117,9 @@ async function approverFinder(t: Tx, pass: Pass) {
   };
 }
 
+/** Which submission of the request a decision belongs to. */
+export const roundOf = (a?: { round?: number }) => a?.round ?? 1;
+
 /** Puts a workflow step in front of its approvers. */
 export async function activateStep(t: Tx, pass: Pass, approval: Approval, actor: Actor) {
   approval.status = 'PENDING';
@@ -136,17 +143,18 @@ export async function submitPass(t: Tx, pass: Pass, actor: Actor) {
   const flows = await c.workflows.find({ isActive: true, passType: pass.type, departmentId: { $in: [pass.departmentId, null] } }, t.o).toArray();
   const flow = flows.find((f) => f.departmentId) ?? flows[0];
   if (!flow?.steps.length) throw invalid('No approval workflow is configured for this pass type.');
-  const find = await approverFinder(t, pass), excluded = holders(pass);
+  const find = await approverFinder(t, pass), excluded = holders(pass), earlier = pass.approvals.length, round = roundOf(pass.approvals.at(-1)) + (earlier ? 1 : 0);
   for (const [i, step] of flow.steps.entries()) {
     const assignees = find(step, excluded);
     if (!assignees.length) throw invalid('No approver is available for "{step}". Ask an administrator to check the department approvers.', undefined, { step: step.name });
-    pass.approvals.push({ id: await nextId('pass_approvals', 20), workflowId: flow._id, stepNo: i + 1, name: step.name, nameSi: step.nameSi ?? null, approverKind: step.approverKind, status: 'WAITING', assignees,
+    pass.approvals.push({ id: await nextId('pass_approvals', 20), workflowId: flow._id, round, stepNo: i + 1, name: step.name, nameSi: step.nameSi ?? null, approverKind: step.approverKind, status: 'WAITING', assignees,
       activatedAt: null, decidedBy: null, onBehalfOf: null, decidedAt: null, comment: null,
       remindAfterHours: step.remindAfterHours, escalateAfterHours: step.escalateAfterHours, escalationRoleId: step.escalationRoleId, remindedAt: null, escalatedAt: null });
     if (s['approval.distinct_approvers'] && assignees.length === 1) excluded.push(assignees[0]);
   }
   await emit(t, 'PASS_SUBMITTED', holders(pass), eventInfo(pass));
-  await activateStep(t, pass, pass.approvals[0], actor);
+  pass.sentBack = null;
+  await activateStep(t, pass, pass.approvals[earlier], actor);
 }
 
 /** Closes requests and passes whose first-movement window has ended. */

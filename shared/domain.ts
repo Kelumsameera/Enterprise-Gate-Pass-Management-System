@@ -20,10 +20,11 @@ export const PASS_STATUSES = [
 ] as const;
 export type PassStatus = (typeof PASS_STATUSES)[number];
 
-/** PENDING_APPROVAL covers workflow steps that are neither executive nor manager (host, role, named user). */
+/** A request sent back for correction becomes a draft again; its earlier decisions stay on the pass.
+ * PENDING_APPROVAL covers workflow steps that are neither executive nor manager (host, role, named user). */
 export const PENDING_STATUSES: PassStatus[] = ['PENDING_EXECUTIVE', 'PENDING_MANAGER', 'PENDING_APPROVAL'];
 
-const pendingNext: PassStatus[] = [...PENDING_STATUSES, 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED'];
+const pendingNext: PassStatus[] = [...PENDING_STATUSES, 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'DRAFT'];
 export const TRANSITIONS: Record<PassStatus, PassStatus[]> = {
   DRAFT: [...PENDING_STATUSES, 'CANCELLED', 'RECORDED'],
   // Guardroom records only.
@@ -45,14 +46,14 @@ export type Direction = 'IN' | 'OUT';
 export const opposite = (d: Direction): Direction => (d === 'IN' ? 'OUT' : 'IN');
 
 export const EVENT_TYPES = [
-  'APPROVAL_REQUIRED', 'PASS_SUBMITTED', 'PASS_STEP_APPROVED', 'PASS_REJECTED', 'PASS_ISSUED', 'PASS_REVOKED',
+  'APPROVAL_REQUIRED', 'PASS_SUBMITTED', 'PASS_STEP_APPROVED', 'PASS_SENT_BACK', 'PASS_REJECTED', 'PASS_ISSUED', 'PASS_REVOKED',
   'PASS_EXPIRED', 'RETURN_DUE_SOON', 'RETURN_OVERDUE', 'SECURITY_INCIDENT', 'ACCOUNT_SECURITY',
   'GATE_MOVEMENT', 'VISITOR_ARRIVED', 'GUARDROOM_RECORD', 'ACCOUNT_REQUEST',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 /** Groups for the notification centre. Every event type is in exactly one. */
 export const NOTIFICATION_CATEGORIES = {
-  approvals: ['APPROVAL_REQUIRED', 'PASS_SUBMITTED', 'PASS_STEP_APPROVED', 'PASS_REJECTED', 'PASS_ISSUED', 'PASS_REVOKED', 'PASS_EXPIRED'],
+  approvals: ['APPROVAL_REQUIRED', 'PASS_SUBMITTED', 'PASS_STEP_APPROVED', 'PASS_SENT_BACK', 'PASS_REJECTED', 'PASS_ISSUED', 'PASS_REVOKED', 'PASS_EXPIRED'],
   returns: ['RETURN_DUE_SOON', 'RETURN_OVERDUE'],
   gate: ['GATE_MOVEMENT', 'VISITOR_ARRIVED', 'GUARDROOM_RECORD'],
   security: ['SECURITY_INCIDENT', 'ACCOUNT_SECURITY', 'ACCOUNT_REQUEST'],
