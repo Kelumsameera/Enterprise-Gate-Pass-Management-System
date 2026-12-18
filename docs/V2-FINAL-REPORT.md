@@ -1,6 +1,6 @@
 # GPMS V2 — final report for this pass
 
-Branch `v2-upgrade` (from `main` at 183b787). Deployed on 18 December 2026 with the owner's authorization: see section 9. The work before that touched nothing live. No production data, credentials or
+Branch `v2-upgrade` (from `main` at 183b787). Deployed on 18 December 2026 with the owner's authorization: see section 10. The work before that touched nothing live. No production data, credentials or
 repository settings were touched. This report states only what was implemented and checked on this branch; everything
 else from the V2 specification is listed under "Not done".
 
@@ -131,7 +131,7 @@ Still open:
 6. On-site tests with the real handheld scanners, gate camera, kiosk screen and network loss (see
    `docs/hardware-verification.md`), now including the countdown and "Scan again".
 
-## 9. Deployment on 18 December 2026
+## 10. Deployment on 18 December 2026
 
 | Part | Result |
 |---|---|
