@@ -5,6 +5,8 @@ import { PNG } from 'pngjs';
 import { writeFileSync } from 'node:fs';
 import { layoutFaults } from './layout.ts';
 
+const base = `http://localhost:${process.env.TEST_WEB_PORT ?? '3100'}`;
+
 const jsQR = jsqrModule as unknown as typeof jsqrModule.default;
 const open = new Map<string, Page>();
 async function as(browser: Browser, username: string) {
@@ -12,7 +14,7 @@ async function as(browser: Browser, username: string) {
   if (known) return known;
   const page = await (await browser.newContext(test.info().project.use as object)).newPage();
   // WebKit reports same-site requests cancelled by a page change this way.
-  page.on('pageerror', (e) => { if (!(browser.browserType().name() === 'webkit' && /localhost:3100\S* due to access control checks\.$/.test(e.message))) throw e; });
+  page.on('pageerror', (e) => { if (!(browser.browserType().name() === 'webkit' && /localhost:\d+\S* due to access control checks\.$/.test(e.message))) throw e; });
   page.on('console', (m) => { if (m.type() === 'error' && /Content Security|hydrat/i.test(m.text())) throw new Error(m.text()); });
   await page.goto('/login');
   await page.getByLabel('Username').fill(username);
@@ -24,7 +26,7 @@ async function as(browser: Browser, username: string) {
   const me = (await (await page.request.get('/api/v1/auth/me')).json()).data;
   if (me.user.language === 'si') {
     const csrf = me.csrfToken;
-    await page.request.put('/api/v1/auth/language', { data: { language: 'en' }, headers: { 'X-CSRF-Token': csrf, Origin: 'http://localhost:3100' } });
+    await page.request.put('/api/v1/auth/language', { data: { language: 'en' }, headers: { 'X-CSRF-Token': csrf, Origin: base } });
     await page.reload();
   }
   await expect(page.getByRole('heading', { level: 1, name: /Hello/ })).toBeVisible();
@@ -124,7 +126,7 @@ test('camera reads a code (simulated camera)', async ({ browser }) => {
   const file = test.info().outputPath('camera.y4m'), frame = Buffer.concat([Buffer.from('FRAME\n'), y, Buffer.alloc((W * H) / 2, 128)]);
   writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F30:1 Ip A1:1 C420\n`), frame, frame, frame]));
   const own = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${file}`] });
-  const page = await (await own.newContext({ baseURL: 'http://localhost:3100' })).newPage();
+  const page = await (await own.newContext({ baseURL: base })).newPage();
   await page.goto('/login');
   await page.getByLabel('Username').fill('security');
   await page.getByLabel('Password').fill('DevPassword#2026');
@@ -158,7 +160,7 @@ test('blocked camera and lost connection are explained, and never allow passage'
 test('credentials cannot be sent before the page is ready', async ({ browser }) => {
   const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   for (const path of ['/login', '/set-password']) {
-    await page.goto('http://localhost:3100' + path);
+    await page.goto(base + path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('form, input')).toHaveCount(0);
   }
@@ -181,13 +183,13 @@ test('keyboard, menu, dialog, theme and sign-in redirect', async ({ browser }) =
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Excel' }).click()]);
   expect(file.suggestedFilename()).toBe('gpms-movements.xlsx');
   // A crafted link must not send people to another site after sign-in.
-  const fresh = await (await browser.newContext({ baseURL: 'http://localhost:3100' })).newPage();
-  await fresh.goto('/login?next=' + encodeURIComponent('http://localhost:3100//example.invalid/'));
+  const fresh = await (await browser.newContext({ baseURL: base })).newPage();
+  await fresh.goto('/login?next=' + encodeURIComponent(base + '//example.invalid/'));
   await fresh.getByLabel('Username').fill('hr');
   await fresh.getByLabel('Password').fill('DevPassword#2026');
   await fresh.getByRole('button', { name: 'Sign in', exact: true }).click();
   await fresh.waitForURL((u) => !u.pathname.startsWith('/login'));
-  expect(new URL(fresh.url()).host).toBe('localhost:3100');
+  expect(new URL(fresh.url()).host).toBe(new URL(base).host);
 });
 
 test('visitor registered at the gate, approved by the host, checked in by lookup', async ({ browser }) => {
@@ -241,7 +243,7 @@ const PAGES: Record<string, string[]> = {
   hr: ['/', '/employees', '/passes', '/monitor', '/notifications'],
   manager: ['/', '/reports', '/approvals', '/limits', '/profile'],
   gm: ['/', '/approvals', '/passes'],
-  employee: ['/', '/passes/new', '/passes/new?type=SCRAP_SELLING', '/passes/new?type=VEHICLE', '/passes', '/guide', '/profile'],
+  employee: ['/', '/passes/new', '/passes/new?type=SCRAP_SELLING', '/passes/new?type=VEHICLE', '/passes', '/calendar', '/guide', '/profile'],
   security: ['/', '/gate', '/monitor', '/passes/new?type=TEMPORARY_GUARDROOM', '/passes/new?type=VISITOR'],
 };
 for (const [user, paths] of Object.entries(PAGES))
@@ -745,7 +747,7 @@ test('report filters are saved and opened again', async ({ browser }) => {
 test('messages on this device: turned on, shown by the service worker, and turned off', async ({ browser }) => {
   test.skip(!['chrome', 'edge', 'android-phone'].includes(test.info().project.name), 'only Chromium lets a test grant the permission and deliver a message');
   const context = await browser.newContext(test.info().project.use as object);
-  await context.grantPermissions(['notifications'], { origin: 'http://localhost:3100' });
+  await context.grantPermissions(['notifications'], { origin: base });
   // The browser maker's service is not called: the subscription is a stand-in, everything after it is real.
   await context.addInitScript(() => {
     const make = () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/browser-test', options: {}, unsubscribe: async () => { localStorage.removeItem('test-push'); return true; },
@@ -775,9 +777,9 @@ test('messages on this device: turned on, shown by the service worker, and turne
   // A browser without a screen does not list its notifications, so the worker's own call is recorded.
   const worker = context.serviceWorkers().find((w) => w.url().endsWith('/sw.js'))!;
   await worker.evaluate(() => { const w = self as any, show = w.registration.showNotification.bind(w.registration); w.shown = []; w.registration.showNotification = (title: string, o: any) => { w.shown.push([title, o.data.link]); return show(title, o); }; });
-  const cdp = await context.newCDPSession(page), found = new Promise<string>((r) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e: any) => { for (const x of e.registrations) if (x.scopeURL === 'http://localhost:3100/') r(x.registrationId); }));
+  const cdp = await context.newCDPSession(page), found = new Promise<string>((r) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e: any) => { for (const x of e.registrations) if (x.scopeURL === base + '/') r(x.registrationId); }));
   await cdp.send('ServiceWorker.enable');
-  await cdp.send('ServiceWorker.deliverPushMessage', { origin: 'http://localhost:3100', registrationId: await found, data: JSON.stringify({ title: 'Courier message', link: '/passes', tag: '1' }) });
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: base, registrationId: await found, data: JSON.stringify({ title: 'Courier message', link: '/passes', tag: '1' }) });
   await expect.poll(() => worker.evaluate(() => (self as any).shown)).toEqual([['Courier message', '/passes']]);
 
   await button.click();

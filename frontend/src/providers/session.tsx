@@ -70,6 +70,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (!me) return error ? <Empty action={<Button onClick={refresh}>{t('Try again')}</Button>}>{error}</Empty> : <Loading />;
   return <Ctx.Provider value={{ ...me, refresh, toast, can: (...p) => p.some((k) => me.user.permissions.includes(k)) }}>
     {children}
-    <Toaster position="top-center" containerClassName="toasts" containerStyle={{ top: 64 }} toastOptions={{ style: { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', boxShadow: 'var(--shadow)', overflowWrap: 'anywhere' } }} />
+    <Toaster position="top-center" containerClassName="toasts" containerStyle={{ top: 64 }} toastOptions={{ style: { background: 'var(--surface)', color: 'var(--ink)', borderRadius: 18, padding: '10px 14px', boxShadow: 'var(--shadow)', overflowWrap: 'anywhere' } }} />
   </Ctx.Provider>;
 }

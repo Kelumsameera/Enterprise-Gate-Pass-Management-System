@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode, type KeyboardEvent, type FocusEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { useData } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api } from '@/services/api';
 import { Mfa } from '@/features/profile';
-import { Icon, type IconName } from './icons';
+import { Icon, Maker, type IconName } from './icons';
 import { LanguageSwitch, mark, say, t } from '@/i18n';
 import { ClearNotifications, NotificationList } from './notifications';
 import { Avatar, Button, IconButton } from './ui';
@@ -15,7 +15,7 @@ import { Avatar, Button, IconButton } from './ui';
 const ahead = (href: string) => (['/', '/passes', '/passes/new', '/approvals', '/gate', '/monitor'].includes(href) ? true : undefined);
 type Item = [href: string, label: string, icon: IconName, perms?: string[]];
 const NAV: [string, Item[]][] = [
-  ['', [['/', mark('Dashboard'), 'home'], ['/passes', mark('Gate passes'), 'pass'], ['/approvals', mark('Approvals'), 'check'], ['/guide', mark('Documentation'), 'book']]],
+  ['', [['/', mark('Dashboard'), 'home'], ['/passes', mark('Gate passes'), 'pass'], ['/calendar', mark('Calendar'), 'calendar'], ['/approvals', mark('Approvals'), 'check'], ['/guide', mark('Documentation'), 'book']]],
   [mark('Gate operations'), [['/gate', mark('Scan and verify'), 'scan', ['gate.record']], ['/monitor', mark('Live monitor'), 'eye', ['gate.record', 'gate.monitor']], ['/incidents', mark('Incidents'), 'alert', ['incident.report', 'incident.manage']]]],
   [mark('Organisation'), [['/employees', mark('Employees'), 'users', ['employee.view', 'employee.manage']], ['/registrations', mark('New accounts'), 'join', ['registration.approve']], ['/departments', mark('Departments'), 'building', ['department.manage']], ['/gates', mark('Gates'), 'gate', ['gate.manage']], ['/limits', mark('Gate pass limits'), 'clock', ['limit.manage']], ['/vehicles', mark('Vehicles'), 'truck', ['vehicle.manage', 'vehicle.correct']], ['/reports', mark('Reports'), 'chart', ['report.view']]]],
   [mark('Administration'), [['/users', mark('Users and roles'), 'key', ['user.manage', 'role.manage']], ['/workflows', mark('Workflows'), 'flow', ['workflow.manage']], ['/audit', mark('Audit log'), 'log', ['audit.view']], ['/settings', mark('Settings'), 'gear', ['settings.manage', 'system.health']]]],
@@ -57,6 +57,7 @@ function AppShell({ children }: { children: ReactNode }) {
             <Icon name={icon} /><span className="label">{label}</span>{href === '/approvals' && pending > 0 && <span className="count" aria-label={t('{pending} waiting', { pending })}>{pending}</span>}</Link>); })}</div>;
       })}</nav>
       <div className="phone"><Language /></div>
+      <Maker />
     </aside>
     <button type="button" className="scrim" aria-label={t('Close menu')} onClick={() => setOpen(false)} />
     <div style={{ minWidth: 0 }}>
@@ -84,12 +85,22 @@ export function Language() {
   return <LanguageSwitch onChange={(language) => void api.put('/auth/language', { language }).catch(() => toast(say('The language changed on this device only. It could not be saved to your account.'), 'warn'))} />;
 }
 
-/** Closes a menu when people leave it or press Escape. */
-const closing = (close: () => void) => ({ onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }, onBlur: (e: FocusEvent<HTMLElement>) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) close(); } });
+/** Closes a menu when people leave it, press beside it or press Escape. Safari gives a pressed button no focus, so focus alone is not enough. */
+function useClosing(open: boolean, setOpen: (open: boolean) => void) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', press); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', press); document.removeEventListener('keydown', key); };
+  }, [open, setOpen]);
+  return { ref: box, onBlur: (e: FocusEvent<HTMLElement>) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); } };
+}
 
 function Account({ onSignOut }: { onSignOut: () => void }) {
   const { user, photoId } = useSession(), [open, setOpen] = useState(false), close = () => setOpen(false);
-  return <div style={{ position: 'relative' }} {...closing(close)}>
+  return <div style={{ position: 'relative' }} {...useClosing(open, setOpen)}>
     <button type="button" className="btn plain account" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}><Avatar name={user.displayName} photoId={photoId} /><span className="who"><span className="sr">{t('My account')}: </span>{user.displayName}</span></button>
     {open && <div className="panel pop menu"><div className="menu-who"><Avatar name={user.displayName} photoId={photoId} size={44} /><div className="wrap"><strong>{user.displayName}</strong><div className="muted small">{user.roles.map((r) => t(r.name)).join(', ')}</div></div></div>
       <Link href="/profile" onClick={close}><Icon name="user" />{t('My Profile')}</Link><Link href="/profile#password" onClick={close}><Icon name="key" />{t('Change password')}</Link>
@@ -103,7 +114,7 @@ function Bell() {
   const n = useData<any[]>('/notifications?pageSize=8', ['notifications']);
   const unread = n.meta?.unread ?? 0;
   const readAll = async () => { await api.post('/notifications/read', {}).catch(() => {}); n.reload(); };
-  return <div style={{ position: 'relative' }} {...closing(() => setOpen(false))}>
+  return <div style={{ position: 'relative' }} {...useClosing(open, setOpen)}>
     <IconButton label={unread ? t('Notifications, {unread} unread', { unread }) : t('Notifications')} icon="bell" aria-expanded={open} onClick={() => setOpen(!open)}>{unread > 0 && <span className="dot">{unread > 99 ? '99+' : unread}</span>}</IconButton>
     {open && <div className="panel pop"><header><h2>{t('Notifications')}</h2>{unread > 0 && <Button variant="plain" onClick={readAll}>{t('Mark all read')}</Button>}</header>
       <NotificationList of={n} onOpen={() => setOpen(false)} />
