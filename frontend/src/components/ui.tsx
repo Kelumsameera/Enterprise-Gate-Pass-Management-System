@@ -115,14 +115,23 @@ export const PassTypeLabel = ({ type }: { type: string }) => <span className="pt
 export const Avatar = ({ name, photoId, size = 30 }: { name: string; photoId?: number | null; size?: number }) => photoId
   ? <img className="avatar" style={{ width: size, height: size }} src={`/api/v1/attachments/${photoId}`} alt="" />
   : <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.4 }}>{name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>;
-export const StatusBadge = ({ status, overdue }: { status: PassStatus; overdue?: boolean }) => overdue ? <Badge tone="bad"><Icon name="clock" size={13} />{t('Overdue')}</Badge> : <Badge tone={STATUS[status][1]}>{t(STATUS[status][0])}</Badge>;
+const STATUS_ICON: Record<PassStatus, IconName> = { DRAFT: 'log', PENDING_EXECUTIVE: 'clock', PENDING_MANAGER: 'clock', PENDING_APPROVAL: 'clock', APPROVED: 'check', ISSUED: 'pass', ACTIVE: 'loop', COMPLETED: 'check', REJECTED: 'x', CANCELLED: 'x', EXPIRED: 'clock', REVOKED: 'lock', RECORDED: 'booth' };
+/** Colour, picture and words together, so no status depends on colour alone. With the type, a person's open pass says where they are. */
+export function StatusBadge({ status, overdue, type }: { status: PassStatus; overdue?: boolean; type?: string }) {
+  if (overdue) return <Badge tone="bad"><Icon name="alert" size={13} />{t('Overdue')}</Badge>;
+  if (status === 'ACTIVE' && type === 'EMPLOYEE') return <Badge tone="info"><Icon name="out" size={13} />{t('Checked out')}</Badge>;
+  if (status === 'ACTIVE' && type === 'VISITOR') return <Badge tone="info"><Icon name="in" size={13} />{t('Checked in')}</Badge>;
+  return <Badge tone={STATUS[status][1]}><Icon name={STATUS_ICON[status]} size={13} />{t(STATUS[status][0])}</Badge>;
+}
 export const Alert = ({ tone = 'bad', children }: { tone?: Tone; children?: ReactNode }) => children ? <div className={`alert ${tone}`} role={tone === 'bad' ? 'alert' : 'status'}><Icon name={tone === 'ok' ? 'check' : 'alert'} /><div className="grow wrap">{children}</div></div> : null;
 export const Empty = ({ children, action }: { children: ReactNode; action?: ReactNode }) => <div className="empty"><span className="empty-mark"><Icon name="pass" size={24} /></span><div>{children}</div>{action}</div>;
-export const Loading = () => <div className="empty" role="status"><span className="spin" /><span className="sr">{t('Loading')}</span></div>;
+const Skeleton = ({ rows, page }: { rows: number; page?: boolean }) => <div className={`skeleton ${page ? 'page' : ''}`} role="status"><span className="sr">{t('Loading')}</span>{Array.from({ length: rows }, (_, i) => <i key={i} aria-hidden="true" />)}</div>;
+/** The outline of a whole page, until its code and first data are here. */
+export const Loading = () => <Skeleton page rows={3} />;
 /** Standard loading and error states for a data request. */
 export function Loaded({ of, children }: { of: { data?: unknown; error?: ApiError; reload: () => void }; children: ReactNode }) {
   if (of.error && of.data === undefined) return <Empty action={<Button onClick={of.reload}>{t('Try again')}</Button>}>{of.error.message}</Empty>;
-  return of.data === undefined ? <Loading /> : <>{of.error && <Alert tone="warn">{t('{message} Showing the last loaded data.', { message: of.error.message })}</Alert>}{children}</>;
+  return of.data === undefined ? <Skeleton rows={6} /> : <>{of.error && <Alert tone="warn">{t('{message} Showing the last loaded data.', { message: of.error.message })}</Alert>}{children}</>;
 }
 
 // --- Layout --------------------------------------------------------------------
@@ -141,7 +150,7 @@ export function Tabs<T extends string>({ value, onChange, items, label }: { valu
     onChange(items[i][0]);
     (e.currentTarget.children[i] as HTMLElement).focus();
   };
-  return <div className="tabs" role="tablist" aria-label={label} onKeyDown={move}>{items.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === value} tabIndex={k === value ? 0 : -1} onClick={() => onChange(k)}>{l}</button>)}</div>;
+  return <div className="tabs" role="tablist" aria-label={label} onKeyDown={move}>{items.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={k === value} tabIndex={k === value ? 0 : -1} onClick={(e) => { e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); onChange(k); }}>{l}</button>)}</div>;
 }
 export const Facts = ({ items }: { items: (readonly [string, ReactNode])[] }) => <dl className="facts">{items.filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 

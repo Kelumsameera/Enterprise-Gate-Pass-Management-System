@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { ALL_TYPES, APPROVAL_TYPES, PASS_STATUSES, PENDING_STATUSES, vehicleKey, workflowMode, type Direction, type PassType } from '../../../shared/domain.ts';
+import { ALL_TYPES, APPROVAL_TYPES, PASS_STATUSES, PENDING_STATUSES, TIME_ZONE, vehicleKey, workflowMode, type Direction, type PassType } from '../../../shared/domain.ts';
 import { applies, FIELDS, ITEM_FIELDS, scrapLine, type Field } from '../../../shared/fields.ts';
 import { oldDetails } from '../database/migrate.ts';
 import { c, db, nextId, row, tx, type Tx } from '../database/db.ts';
@@ -39,6 +39,7 @@ async function passesOf(employeeId: number) {
   return { $or: [{ 'employee.employeeId': employeeId }, ...(account ? [{ requesterId: account._id, type: { $ne: 'EMPLOYEE' } }] : [])] };
 }
 
+const mine = (u: User) => ({ $or: [{ requesterId: u.id }, ...(u.employeeId ? [{ 'employee.employeeId': u.employeeId }] : [])] });
 route('GET /passes', {
   summary: 'Search gate passes visible to me',
   query: z.object({ ...pageQuery, mine: z.enum(['true', 'false']).optional(), type: z.enum(ALL_TYPES).optional(),
@@ -46,7 +47,7 @@ route('GET /passes', {
     from: z.iso.date().optional(), to: z.iso.date().optional(), sort: z.enum(['newest', 'oldest', 'starts']).default('newest') }),
   handler: async ({ user, query: q }) => {
     const match = and([visiblePasses(user),
-      q.mine === 'true' && { $or: [{ requesterId: user.id }, ...(user.employeeId ? [{ 'employee.employeeId': user.employeeId }] : [])] },
+      q.mine === 'true' && mine(user),
       q.type && { type: q.type },
       q.status && (q.status === 'PENDING' ? { status: { $in: PENDING_STATUSES } } : q.status === 'OVERDUE' ? overdue() : q.status === 'REVIEW' ? { needsReview: true } : { status: q.status }),
       q.departmentId && { departmentId: q.departmentId }, q.employeeId && (await passesOf(q.employeeId)), between('startsAt', q.from, q.to),
@@ -57,6 +58,18 @@ route('GET /passes', {
     page.rows = page.rows.map((p: any) => ({ ...p, overdue: isOverdue(p) }));
     return page;
   },
+});
+
+const DAY = 86_400_000;
+route('GET /calendar', {
+  summary: 'Number of gate passes for each day and type, by the expected time, among those visible to me',
+  query: z.object({ from: z.iso.date(), to: z.iso.date(), mine: z.enum(['true', 'false']).optional(), type: z.enum(ALL_TYPES).optional() })
+    .refine((q) => Date.parse(q.to) >= Date.parse(q.from) && Date.parse(q.to) - Date.parse(q.from) <= 62 * DAY, { path: ['to'], message: 'Choose at most two months' }),
+  handler: ({ user, query: q }) => c.gate_passes.aggregate([
+    { $match: and([visiblePasses(user), q.mine === 'true' && mine(user), q.type && { type: q.type }, between('startsAt', q.from, q.to)]) },
+    { $group: { _id: { day: { $dateToString: { date: '$startsAt', format: '%Y-%m-%d', timezone: TIME_ZONE } }, type: '$type' }, n: { $sum: 1 },
+      overdue: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'ACTIVE'] }, '$returnRequired', { $gt: ['$returnDueAt', null] }, { $lt: ['$returnDueAt', new Date()] }] }, 1, 0] } } } },
+    { $sort: { '_id.day': 1, n: -1, '_id.type': 1 } }, { $project: { _id: 0, day: '$_id.day', type: '$_id.type', n: 1, overdue: 1 } }]).toArray(),
 });
 
 const movementList = () => ({ $lookup: { from: 'gate_movements', localField: '_id', foreignField: 'passId', as: 'movements', pipeline: [{ $sort: { sequenceNo: 1 } }, ...join('gates', 'gateId', 'gate'), ...join('users', 'officerId', 'officer', 'displayName'),

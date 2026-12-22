@@ -19,7 +19,7 @@ export function EarlierPasses({ passId, links }: { passId: number | string; link
       <div>{links && p.canOpen ? <Link className="no" href={`/passes/${p.id}`}>{p.passNo}</Link> : <span className="no">{p.passNo}</span>} <span className="muted small">{typeName(p.type)}</span></div>
       <div className="small">{p.reasonName}</div>
       <div className="muted small num">{p.wentAt ? <>{dateTime(p.wentAt)}{p.backAt && ` – ${dateTime(p.backAt)}`}</> : t('Planned {at}', { at: dateTime(p.startsAt) })}</div></div>
-      <div className="stack" style={{ gap: 4, justifyItems: 'end' }}><StatusBadge status={p.status} overdue={p.overdue} />{p.late && <Badge tone="warn">{t('Came back late')}</Badge>}</div></li>)}</ul>
+      <div className="stack" style={{ gap: 4, justifyItems: 'end' }}><StatusBadge type={p.type} status={p.status} overdue={p.overdue} />{p.late && <Badge tone="warn">{t('Came back late')}</Badge>}</div></li>)}</ul>
     {links && x.employeeId && x.total > x.passes.length && <div className="note"><Link href={`/passes?employeeId=${x.employeeId}`}>{t('See all')}</Link></div>}</> : <p className="muted small earlier-sum">{t('No earlier passes.')}</p>)}</Loaded>;
 }
 
@@ -57,7 +57,7 @@ export function Decide({ id, passId, passNo, onDone, short, reviewed }: { id: nu
 function Review({ row, onClose, onDone }: { row: any; onClose: () => void; onDone: () => void }) {
   const d = useData(`/passes/${row.passId}`, ['passes']), p = d.data, open = p?.approvals.some((a: any) => a.id === row.id && a.canDecide);
   return <Modal side title={row.passNo} onClose={onClose}><Loaded of={d}>{p && <div className="stack">
-    <div className="row"><PassTypeLabel type={p.type} /><StatusBadge status={p.status} overdue={p.overdue} /><span className="grow" />{open && <Due at={row.dueAt} />}</div>
+    <div className="row"><PassTypeLabel type={p.type} /><StatusBadge type={p.type} status={p.status} overdue={p.overdue} /><span className="grow" />{open && <Due at={row.dueAt} />}</div>
     <h3 className="wrap">{p.title}</h3>
     {row.round > 1 && <Alert tone="info">{t('Corrected and submitted again. See the earlier comments below.')}</Alert>}
     <Facts items={[[t('Requested by'), p.requesterName], [t('Leaves or arrives'), dateTime(p.startsAt)], [t('Back or leaves by'), dateTime(p.returnDueAt)], ...passFacts(p)].filter(([, v]) => v) as any} />

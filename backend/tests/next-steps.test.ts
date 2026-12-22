@@ -33,6 +33,24 @@ test('next steps name what the person has to do, the most urgent first', async (
   assert.ok(!(await kinds('hr')).length, 'nobody sees the steps of another person');
 });
 
+test('the calendar counts visible passes on the factory day they are expected', async () => {
+  await c.gate_passes.deleteMany({});
+  const at = async (startsAt: string, over: object = {}) => { const id = await draft('employee'); await setPass(id, { status: 'COMPLETED', startsAt: new Date(startsAt), ...over }); return id; };
+  await at('2026-03-31T18:29:00Z'); // 23:59 on 31 March in Sri Lanka
+  await at('2026-03-31T18:30:00Z'); // midnight, so 1 April
+  await at('2026-04-01T10:00:00Z', { status: 'ACTIVE', returnRequired: true, returnDueAt: ago(60) });
+  await at('2026-04-01T11:00:00Z', { status: 'DRAFT' });
+  const employee = await as('employee'), april = '/calendar?from=2026-04-01&to=2026-04-30';
+  assert.deepEqual(await employee.ok('GET', april), [{ day: '2026-04-01', type: 'EMPLOYEE', n: 3, overdue: 1 }]);
+  assert.equal((await employee.ok('GET', '/passes?from=2026-04-01&to=2026-04-01')).length, 3, 'the list of the day agrees');
+  assert.deepEqual(await employee.ok('GET', '/calendar?from=2026-03-31&to=2026-03-31'), [{ day: '2026-03-31', type: 'EMPLOYEE', n: 1, overdue: 0 }]);
+  assert.deepEqual(await employee.ok('GET', april + '&type=VISITOR'), []);
+  const hr = await as('hr');
+  assert.equal((await hr.ok('GET', april))[0].n, 2, 'the draft of another person is not counted');
+  assert.deepEqual(await hr.ok('GET', april + '&mine=true'), []);
+  assert.equal((await employee.call('GET', '/calendar?from=2026-01-01&to=2026-12-31')).status, 422);
+});
+
 test('approval turnaround counts decided requests only, with late and sent back steps', async () => {
   await c.gate_passes.deleteMany({});
   const { id } = await issued(), p = await pass(id);

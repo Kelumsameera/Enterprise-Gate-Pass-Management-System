@@ -18,6 +18,7 @@ function early(method: string, path: string): Promise<Response> | undefined {
   return found;
 }
 
+const offline = () => new ApiError(0, 'OFFLINE', say('The server cannot be reached. Check the network connection.'));
 export interface Result<T> { data: T; meta: any }
 export async function request<T = any>(method: string, path: string, body?: unknown, signal?: AbortSignal, background = false): Promise<Result<T>> {
   const file = body instanceof Blob;
@@ -30,7 +31,7 @@ export async function request<T = any>(method: string, path: string, body?: unkn
     signal?.throwIfAborted();
   } catch (e) {
     if (signal?.aborted) throw e;
-    throw new ApiError(0, 'OFFLINE', say('The server cannot be reached. Check the network connection.'));
+    throw offline();
   }
   const stamp = Date.parse(res.headers.get('date') ?? '');
   if (stamp) clockOffset = Math.abs(stamp - Date.now()) < 2000 ? 0 : stamp - Date.now(); // the header has whole seconds only
@@ -40,7 +41,11 @@ export async function request<T = any>(method: string, path: string, body?: unkn
     if (res.status === 401 && e?.code === 'UNAUTHENTICATED') window.dispatchEvent(new Event('gpms-signed-out'));
     throw new ApiError(res.status, e?.code ?? 'UNAVAILABLE', e?.message ?? say('The server is not available right now. Try again shortly.'), e?.details, e?.requestId);
   }
-  return json ?? { data: undefined, meta: undefined };
+  if (json) return json;
+  if (res.status === 204) return { data: undefined as T, meta: undefined };
+  // The answer broke off, for example because the page is being left. It must not pass for an empty one.
+  signal?.throwIfAborted();
+  throw offline();
 }
 export const api = {
   get: <T = any>(p: string) => request<T>('GET', p).then((r) => r.data),

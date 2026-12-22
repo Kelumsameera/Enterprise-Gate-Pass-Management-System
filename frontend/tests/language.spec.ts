@@ -2,6 +2,8 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { layoutFaults } from './layout.ts';
 
+const base = `http://localhost:${process.env.TEST_WEB_PORT ?? '3100'}`;
+
 async function signIn(browser: Browser, username: string, sinhala: boolean, keep = false) {
   const page = await (await browser.newContext(test.info().project.use as object)).newPage();
   await page.goto('/login');
@@ -14,7 +16,7 @@ async function signIn(browser: Browser, username: string, sinhala: boolean, keep
   // An earlier browser may have left another language in the account.
   const lang = sinhala ? 'si' : 'en';
   const csrf = (await (await page.request.get('/api/v1/auth/me')).json()).data.csrfToken;
-  await page.request.put('/api/v1/auth/language', { data: { language: lang }, headers: { 'X-CSRF-Token': csrf, Origin: 'http://localhost:3100' } });
+  await page.request.put('/api/v1/auth/language', { data: { language: lang }, headers: { 'X-CSRF-Token': csrf, Origin: base } });
   await page.reload();
   await expect(page.locator('header.top')).toBeVisible();
   return page;
@@ -44,7 +46,7 @@ const PAGES: Record<string, string[]> = {
   gm: ['/', '/approvals', '/limits'],
   executive: ['/', '/approvals', '/passes'],
   security: ['/', '/gate', '/monitor', '/passes/new', '/incidents'],
-  employee: ['/', '/passes/new', '/passes', '/guide', '/profile'],
+  employee: ['/', '/passes/new', '/passes', '/calendar', '/guide', '/profile'],
 };
 /** A page each role may not use. The API refuses it, whatever the language. */
 const BLOCKED: Record<string, string> = { admin: 'approvals/1/decision', hr: 'settings', manager: 'users', gm: 'users', executive: 'users', security: 'employees', employee: 'audit' };
@@ -99,7 +101,7 @@ test('gate scan in Sinhala: switching language never records or repeats a moveme
   // Request, approve and issue through the API, then use the gate screen.
   const call = async (p: Page, method: 'post' | 'get', path: string, data?: object) => {
     const csrf = (await (await p.request.get('/api/v1/auth/me')).json()).data.csrfToken;
-    const r = await p.request[method]('/api/v1' + path, { data, headers: { 'X-CSRF-Token': csrf, Origin: 'http://localhost:3100' } });
+    const r = await p.request[method]('/api/v1' + path, { data, headers: { 'X-CSRF-Token': csrf, Origin: base } });
     expect(r.ok(), await r.text()).toBe(true);
     return (await r.json().catch(() => null))?.data;
   };

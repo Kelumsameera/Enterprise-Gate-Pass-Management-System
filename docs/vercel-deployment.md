@@ -23,6 +23,8 @@ Only the web app runs on Vercel. The API needs a process that keeps running, for
 
 Never enter `MONGODB_URI` or `APP_KEY` in Vercel. The web app does not need them. Do not set `NODE_ENV` either: Vercel does that.
 
+The project is not connected to this GitHub repository, so pushing does not update it. Deploy a clean copy of `main` from the main folder with `vercel deploy --prod`, signed in to the company's Vercel account.
+
 `frontend/vercel.json` sets the install command. Without it, Vercel installs only the packages of `frontend`, and the build stops because TypeScript is in the main folder.
 
 Vercel's free Hobby plan is for personal, non-commercial use. Company use needs a paid plan.

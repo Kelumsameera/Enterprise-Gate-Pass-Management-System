@@ -19,6 +19,28 @@
   incident is opened, and an administrator can delete it.
 - `npm run key:rotate` moves everything encrypted or sealed to a new `APP_KEY`. See [Security](security.md#changing-app_key).
 
+**Email**
+- Email can be sent through Microsoft 365 with OAuth instead of a mailbox password. See [Microsoft 365 mail](microsoft-mail.md).
+
+**Look and phones**
+- New look on every page, in light and dark: rounded buttons and panels, soft shadows, calmer colours, one type scale and
+  small movements that stop when the device asks for less motion. All functions are where they were. The pictures in the
+  documentation still show the earlier look; `npm run pictures` takes them again.
+- Every page, window and menu fits phones from 320 px, lying phones and tablets, in English and Sinhala. Buttons are large
+  enough for a finger, fields do not make an iPhone zoom in, and the buttons that send a request or record a movement stay
+  within reach of the thumb. The `phone layout` tests check this.
+- The menu, the top bar and the phone's bottom bar float above the page as glass. What people read and fill in stays on solid
+  surfaces. Where the browser cannot blur, or the device asks for less transparency, the glass is nearly solid.
+- Every status has a picture as well as a colour and a word. An open employee pass says **Checked out** and an open visitor
+  pass says **Checked in**.
+- While a page loads, its outline is shown in grey. The scan field is larger on wide screens, and the camera picture shows
+  where to hold the code. The menu carries a small SmartInnovate mark.
+- Sign-in, registration and the password pages keep their picture, curved sheet and coloured corner.
+
+**Calendar**
+- A calendar in the menu shows how many gate passes are expected each day and of which type, with overdue ones in red. A day
+  opens its passes. Everyone sees only the passes they may see elsewhere. It can be limited to one type or to your own.
+
 **Gate screen**
 - A countdown shows how long a verification can still be confirmed, using the server's clock. At zero the button
   changes to "Scan again". The screen goes from Verified to Confirmation Required to Recorded, and Recorded appears only

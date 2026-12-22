@@ -22,7 +22,7 @@ export function PassTable({ rows, busy, short, sort, onSort }: { rows: any[]; bu
     { label: t('For'), render: (r) => <div>{r.title}{!short && <div className="muted small">{r.departmentName}</div>}</div> },
     ...(short ? [] : [{ label: t('Reason'), render: (r: any) => r.reasonName }, { label: t('Gate'), render: (r: any) => r.gateName ?? t('Any gate') }, { label: t('Requested by'), render: (r: any) => r.requesterName }]),
     { label: t('Expected'), sort: 'starts', render: (r) => <span className="num">{dateTime(r.startsAt)}</span> },
-    { label: t('Status'), render: (r) => <StatusBadge status={r.status} overdue={r.overdue} /> },
+    { label: t('Status'), render: (r) => <StatusBadge type={r.type} status={r.status} overdue={r.overdue} /> },
   ];
   const [key, dir] = sort === 'starts' ? ['starts', 'asc'] as const : ['id', sort === 'oldest' ? 'asc' : 'desc'] as const;
   return <Table caption={t('Gate passes')} columns={columns} rows={rows} busy={busy} empty={t('No gate passes match.')} sort={onSort && { key, dir }} onSort={onSort && ((k) => onSort(k === 'starts' ? 'starts' : key === 'id' && dir === 'desc' ? 'oldest' : 'newest'))} />;
@@ -108,7 +108,7 @@ export function PassView({ id }: { id: string }) {
       {notify && <Alert tone="info"><strong>{t('Notification Only')}</strong>. {t('No Approval Required')}. {t('This record informs people. It does not give permission to pass the gate.')}</Alert>}
       {/* Like the paper slip: what the pass is for on the left, the part to show at the gate on the right. */}
       <section className={`slip ${p.actions.showQr ? '' : 'plain'}`} data-type={p.type}>
-        <div className="slip-main"><div className="row"><PassTypeLabel type={p.type} /><span className="grow" /><StatusBadge status={p.status} overdue={p.overdue} /></div>
+        <div className="slip-main"><div className="row"><PassTypeLabel type={p.type} /><span className="grow" /><StatusBadge type={p.type} status={p.status} overdue={p.overdue} /></div>
           <h2 className="wrap">{p.title}</h2>
           <div className="slip-times"><div><span>{p.firstDirection === 'IN' ? t('Arrives') : t('Leaves')}</span><b className="num">{dateTime(p.startsAt)}</b></div>{p.returnDueAt && <div><span>{p.firstDirection === 'IN' ? t('Leaves') : t('Returns')}</span><b className="num">{dateTime(p.returnDueAt)}</b></div>}<div><span>{t('Gate')}</span><b>{p.gateName ?? t('Any active gate')}</b></div></div></div>
         {p.actions.showQr && <div className="slip-stub"><Loaded of={qr}><img className="qr" src={qr.data?.image} alt={t('QR code for {passNo}', { passNo: p.passNo })} /></Loaded>
@@ -125,7 +125,7 @@ export function PassView({ id }: { id: string }) {
         { label: t('Quantity'), right: true, render: (i) => `${i.quantity} ${i.uom}` }, ...(p.items.some((i: any) => i.verifiedQty != null) ? [{ label: t('Counted at the gate'), right: true, render: (i: any) => i.verifiedQty }] : []),
         ...(p.returnRequired ? [{ label: t('Returned'), right: true, render: (i: any) => <div>{i.returnedQty}{i.damagedQty > 0 && <div className="err">{t('{n} damaged', { n: i.damagedQty })}</div>}{i.missingQty > 0 && <div className="err">{t('{n} missing', { n: i.missingQty })}</div>}</div> }] : []),
         ...(p.items.some((i: any) => i.value != null) ? [{ label: t('Value'), right: true, render: (i: any) => i.value != null && money(i.value) }] : [])]} /></Panel>}
-      {p.linked.length > 0 && <Panel title={t('Goods on this vehicle')}><ul className="list">{p.linked.map((x: any) => <li key={x.id}><div className="grow"><Link href={`/passes/${x.id}`}>{x.passNo}</Link><div className="muted small">{typeName(x.type)}, {x.title}</div></div><StatusBadge status={x.status} /></li>)}</ul></Panel>}
+      {p.linked.length > 0 && <Panel title={t('Goods on this vehicle')}><ul className="list">{p.linked.map((x: any) => <li key={x.id}><div className="grow"><Link href={`/passes/${x.id}`}>{x.passNo}</Link><div className="muted small">{typeName(x.type)}, {x.title}</div></div><StatusBadge type={x.type} status={x.status} /></li>)}</ul></Panel>}
       {p.movements.length > 0 && <Panel title={t('Gate movements')}><Table caption={t('Gate movements')} rows={p.movements as any[]} columns={[{ label: t('Time'), render: (x) => dateTime(x.at) }, { label: t('Movement'), render: (x) => <Direction d={x.direction} /> }, { label: t('Gate'), render: (x) => x.gate }, { label: t('Officer'), render: (x) => x.officer }, { label: t('Checked by'), render: (x) => (x.method === 'QR' ? t('QR code') : t('Manual Verification')) }, { label: t('Note'), render: (x) => x.note }]} /></Panel>}
       {p.attachments.length > 0 && <Panel title={t('Documents')}><ul className="list">{p.attachments.map((a: any) => <li key={a.id}><a href={`/api/v1/attachments/${a.id}`} target="_blank" rel="noreferrer">{a.meter ? t('Photo of the odometer') : a.filename}</a><span className="muted small">{t('{v} KB', { v: Math.ceil(a.size / 1024) })}</span></li>)}</ul></Panel>}
     </div>

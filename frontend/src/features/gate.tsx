@@ -79,6 +79,8 @@ function Camera({ onCode }: { onCode: (c: string) => void }) {
     {cameras.length > 1 && <Select label={t('Camera')} options={cameras} value={cameras.some(([id]) => id === chosen) ? chosen : cameras[0][0]} onChange={(e) => { setReady(false); setChosen(e.target.value); localStorage.setItem('gpms-camera', e.target.value); }} />}</div>;
 }
 
+/** On a phone or tablet a selected field opens the keyboard over the page. A handheld scanner finds its field without that, see below. */
+const touch = () => window.matchMedia('(pointer: coarse)').matches;
 /** Handheld scanners type like a keyboard. A scan that starts while no text field is active goes to the scan field. */
 function useScannerKeys(input: { current: HTMLInputElement | null }) {
   useEffect(() => {
@@ -157,10 +159,13 @@ function Scanner() {
     }
     lock.current = false; setBusy(false); setCode('');
   };
-  const clear = () => { setResult(null); setTimeout(() => input.current?.focus()); };
+  // On one column the answer is below the scan field, so it is brought into view.
+  const shown = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (result && window.matchMedia('(max-width: 1000px)').matches) shown.current?.nextElementSibling?.scrollIntoView({ block: 'start' }); }, [result]);
+  const clear = () => { setResult(null); if (!touch()) setTimeout(() => input.current?.focus()); };
   const choose = (m: Method) => { setMethod(m); setCamera(false); setResult(null); };
 
-  return <><PageHead title={t('Scan and verify')}><Connection /><Button icon="scan" onClick={toggleKiosk}>{kiosk ? t('Leave full screen') : t('Full screen')}</Button>{settings.modules.TEMPORARY_GUARDROOM && can('pass.create.temporary_guardroom') && <LinkButton href="/passes/new?type=TEMPORARY_GUARDROOM" icon="booth">{t('Guardroom record')}</LinkButton>}<Button onClick={() => setSummary(true)}>{t('Shift summary')}</Button><Button icon="alert" onClick={() => setIncident('')}>{t('Report incident')}</Button></PageHead>
+  return <div className="gate"><PageHead title={t('Scan and verify')}><Connection /><span className="row gate-more"><Button icon="scan" onClick={toggleKiosk}>{kiosk ? t('Leave full screen') : t('Full screen')}</Button>{settings.modules.TEMPORARY_GUARDROOM && can('pass.create.temporary_guardroom') && <LinkButton href="/passes/new?type=TEMPORARY_GUARDROOM" icon="booth">{t('Guardroom record')}</LinkButton>}<Button onClick={() => setSummary(true)}>{t('Shift summary')}</Button><Button icon="alert" onClick={() => setIncident('')}>{t('Report incident')}</Button></span></PageHead>
     <Loaded of={gates}>{!mine.length ? <Empty>{t('You are not assigned to an active gate. Ask an administrator.')}</Empty> : <div className="split">
       <div className="stack">
         <Panel><div className="body stack">
@@ -168,12 +173,13 @@ function Scanner() {
             <Checkbox label={t('Play sounds')} checked={sound} onChange={(e) => { setSound(e.target.checked); localStorage.setItem('gpms-sound', e.target.checked ? 'on' : 'off'); }} /></div>
           {!!gateId && settings.manualLookup && <div className="methods"><Segments label={t('How do you want to find the pass?')} value={method} onChange={choose} options={METHODS.map(([k, l, icon]) => [k, t(l), icon])} /></div>}
           {!!gateId && method === 'QR' && <form className="row find" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void verify({ code }); }}>
-            <div className="grow"><Input ref={input} label={t('Scan with a handheld scanner')} placeholder={t('Ready to scan')} autoFocus autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></div>
+            <div className="grow"><Input ref={input} label={t('Scan with a handheld scanner')} placeholder={t('Ready to scan')} autoFocus={!touch()} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></div>
             <Button type="submit" busy={busy}>{t('Verify')}</Button><Button icon="camera" variant={camera ? '' : 'primary'} onClick={() => { setCamera(!camera); setResult(null); }}>{camera ? t('Stop camera') : t('Use camera')}</Button>
           </form>}
           {camera && !!gateId && <Camera onCode={(c) => void verify({ code: c })} />}
           {!!gateId && method !== 'QR' && <Lookup key={method} by={method} gateId={gateId} hidden={!!result} onSearch={() => setResult(null)} onPick={(passId) => void verify({ passId, lookup: method })} />}
         </div></Panel>
+        <span ref={shown} hidden />
         {busy && <Panel><Empty><span className="spin" />{' '}{t('Verifying')}</Empty></Panel>}
         {result && (result.ok ? <Movement key={result.key} r={result} onScan={(c) => void verify({ code: c })} onRescan={() => (result.method === 'QR' ? clear() : void verify({ passId: result.pass.id, lookup: result.verificationMethod }))} onClose={clear} onDone={(m) => { toast(m); clear(); }} /> : <section className="panel" role="alert">
           <div className="verdict bad"><Icon name="x" size={34} /><div>{t('Movement Not Authorized')}<small>{[result.message, result.passNo].filter(Boolean).join(' ')}</small></div></div>
@@ -182,7 +188,7 @@ function Scanner() {
       <RecentMovements gateId={gateId} />
     </div>}</Loaded>
     {incident !== null && <IncidentForm passNo={incident} gateId={gateId || null} onClose={() => setIncident(null)} />}
-    {summary && <ShiftSummary onClose={() => setSummary(false)} />}</>;
+    {summary && <ShiftSummary onClose={() => setSummary(false)} />}</div>;
 }
 
 function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (code: string) => void; onRescan: () => void; onClose: () => void; onDone: (m: string) => void }) {
@@ -248,7 +254,7 @@ function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (c
         {known && <Journey start={need.start} end={end} distance={distance({ start: need.start, end, reset: need.reset })} />}
         <PhotoInput label={t('Photo of the odometer')} required={need.photoRequired} value={photo} onChange={(x) => { photoId.current = null; setPhoto(x); }} /></fieldset>}
       {p.items.length > 0 && <fieldset className="item"><legend>{r.isReturn ? t('Count what is coming back') : t('Count the items')}</legend>{p.items.map((i: any) => { const left = Math.round((i.quantity - i.returnedQty) * 1000) / 1000;
-        return <div key={i.id} className="row"><div className="grow wrap">{i.description}<div className="muted small">{[i.code, itemNote(p.type, i)].filter(Boolean).join(', ')}</div></div><span className="num">{r.isReturn ? t('{left} of {quantity} still out', { left, quantity: i.quantity }) : t('Approved {quantity}', { quantity: i.quantity })} {i.uom}</span>
+        return <div key={i.id} className="row count-row"><div className="grow wrap">{i.description}<div className="muted small">{[i.code, itemNote(p.type, i)].filter(Boolean).join(', ')}</div></div><span className="num">{r.isReturn ? t('{left} of {quantity} still out', { left, quantity: i.quantity }) : t('Approved {quantity}', { quantity: i.quantity })} {i.uom}</span>
           <div style={{ width: 110 }}><Input label={t('Counted: {description}', { description: i.description })} hideLabel type="number" min="0" max={r.isReturn ? left : undefined} step="0.001" required placeholder={t('Counted')} value={qty[i.id] ?? ''} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} /></div>
           {r.isReturn && <Checkbox label={t('Damaged')} checked={damaged.includes(i.id)} onChange={(e) => setDamaged(e.target.checked ? [...damaged, i.id] : damaged.filter((x) => x !== i.id))} />}</div>; })}</fieldset>}
       {p.type === 'VISITOR' && entry && <Input label={t('Visitor badge number')} required={false} value={badge} onChange={(e) => setBadge(e.target.value)} />}
@@ -256,7 +262,7 @@ function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (c
       {r.method === 'MANUAL' && <fieldset className="item"><legend>{t('Confirm Identity')}</legend><Checkbox required label={p.type === 'VEHICLE' ? t("I checked the number plate and the driver's identity") : t("I checked this person's identity")} hint={t('Required because no QR code was scanned')} checked={checked} onChange={(e) => setChecked(e.target.checked)} /></fieldset>}
       <Input label={t('Note')} required={false} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       <Alert>{error}</Alert>
-      <div className="row">{expired ? <Button variant="primary" big icon="scan" onClick={onRescan}>{t('Scan again')}</Button> : <Button type="submit" variant="primary" big icon={entry ? 'check' : 'out'} busy={busy}>{action}</Button>}<Button big onClick={onClose}>{t('Do not record')}</Button></div>
+      <div className="row decide-gate">{expired ? <Button variant="primary" big icon="scan" onClick={onRescan}>{t('Scan again')}</Button> : <Button type="submit" variant="primary" big icon={entry ? 'check' : 'out'} busy={busy}>{action}</Button>}<Button big onClick={onClose}>{t('Do not record')}</Button></div>
     </div></form></section>;
 }
 

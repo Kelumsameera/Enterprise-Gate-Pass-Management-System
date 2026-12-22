@@ -51,7 +51,7 @@ function Types({ f }: { f: Form }) {
   const cell = (k: string, label: string, number = false) => <Input hideLabel label={label} required error={f.errors[k]} type={number ? 'number' : 'text'} min="0" maxLength={5} value={f.values[k]} onChange={(e) => f.set({ [k]: e.target.value })} />;
   return <><Table caption={t('Gate pass types')} rows={PASS_TYPES.map((id) => ({ id, k: id.toLowerCase() }))} columns={[
     { label: t('Type'), render: (r) => <div><PassTypeLabel type={r.id} />{r.id === 'TEMPORARY_GUARDROOM' && <div className="muted small">{t('Notification Only')}</div>}</div> },
-    { label: t('In use'), render: (r) => <input type="checkbox" className="tick" aria-label={t('Use {name}', { name: typeName(r.id) })} checked={f.values['modules.' + r.k]} onChange={(e) => f.set({ ['modules.' + r.k]: e.target.checked })} /> },
+    { label: t('In use'), render: (r) => <label className="tick-box"><input type="checkbox" className="tick" aria-label={t('Use {name}', { name: typeName(r.id) })} checked={f.values['modules.' + r.k]} onChange={(e) => f.set({ ['modules.' + r.k]: e.target.checked })} /></label> },
     { label: t('Number prefix'), render: (r) => <div style={{ width: 90 }}>{cell('prefix.' + r.k, t('Number prefix of {name}', { name: typeName(r.id) }))}</div> },
     { label: t('Usable after the expected time (minutes)'), render: (r) => <div style={{ width: 110 }}>{cell('pass.late_minutes.' + r.k, t('Minutes for {name}', { name: typeName(r.id) }), true)}</div> },
     { label: t('Extra required fields'), render: (r) => <Button onClick={() => setEdit(r.id)}>{need.filter((x) => x.startsWith(r.id + '.')).length || t('None')}</Button> }]} />

@@ -27,7 +27,7 @@ function GoogleButton({ label }: { label: string }) {
 
 const PARTS: [IconName, string][] = [['users', mark('Employee movement')], ['car', mark('Vehicle movement')], ['box', mark('Material and asset control')], ['truck', mark('Shipment and dispatch')], ['badge', mark('Visitor management')], ['bell', mark('Real-time notifications')]];
 
-/** `long` forms need the whole panel, so the coloured corner is left out. */
+/** `long` forms scroll over the whole sheet, so its top is wider and the coloured corner is left out. */
 function Frame({ title, long, children }: { title: string; long?: boolean; children: ReactNode }) {
   const brand = useData('/branding');
   const { setLang } = useLanguage(), usual = brand.data?.language;
@@ -38,7 +38,7 @@ function Frame({ title, long, children }: { title: string; long?: boolean; child
   return <main className="login">
     <div className="login-side"><picture><source media="(max-width: 940px)" srcSet={phone.src} /><img src={wide.src} alt="" /></picture>
       <div className="login-band"><ul>{PARTS.map(([icon, name]) => <li key={name}><Icon name={icon} size={30} /><span>{t(name)}</span></li>)}</ul><p>{before}<em>{place}</em>{after}</p></div></div>
-    <svg className="login-panel" viewBox="0 0 668 914" preserveAspectRatio="none" aria-hidden="true"><path className="paper" d="M668 0H215C150 0 124 45 112 125L3 850C-2 890 8 912 40 914H668Z" />{!long && <><path fill="#00c9b7" d="M668 757C560 830 420 878 270 898L230 914H668Z" /><path fill="#002750" d="M668 808C560 862 420 892 290 898L120 914H668Z" /></>}</svg>
+    <svg className="login-panel" viewBox="0 0 668 914" preserveAspectRatio="none" aria-hidden="true"><path className="paper" d={`M668 0${long ? 'H130C114 0 107 10 105 30' : 'H215C150 0 124 45 112 125'}L3 850C-2 890 8 912 40 914H668Z`} />{!long && <><path fill="#00c9b7" d="M668 757C560 830 420 878 270 898L230 914H668Z" /><path fill="#002750" d="M668 808C560 862 420 892 290 898L120 914H668Z" /></>}</svg>
     <section className="stack">
       <div className="login-name"><img src="/api/v1/branding/logo" alt="" /><strong>{t('Gate Pass Management System')}</strong></div>
       <div className="login-title"><h1>{title}</h1><LanguageSwitch /></div>{ready && children}

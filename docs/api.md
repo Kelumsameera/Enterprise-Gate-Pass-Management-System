@@ -57,6 +57,12 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | GET | `/auth/register` | The Google account waiting to be registered in this browser | public |  |
 | POST | `/auth/register` | Ask for an account. HR or an administrator decides | public | **employeeNo**, **fullName**, **phone**, password, email, google |
 
+## calendar
+
+| Method | Path | Purpose | Access | Input |
+|---|---|---|---|---|
+| GET | `/calendar` | Number of gate passes for each day and type, by the expected time, among those visible to me | signed in | **?from**, **?to**, ?mine, ?type |
+
 ## branding
 
 | Method | Path | Purpose | Access | Input |

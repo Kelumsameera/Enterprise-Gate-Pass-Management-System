@@ -1,6 +1,6 @@
 # API server on Render
 
-> Running since 3 December 2026 on Render's free plan, for trying out. The Vercel web app reaches it, and the production database is prepared but empty. Signing in there has not been tested.
+> Running since 3 December 2026 on Render's free plan, for trying out. The Vercel web app reaches it, and V2 runs there since 18 December 2026, with the company's employees in the production database. Signing in there has not been tested.
 >
 > That service was made by hand with `backend/Dockerfile` (root folder empty, Docker context `.`). `render.yaml` makes the same server with a paid plan and has not been used.
 
@@ -8,7 +8,7 @@ The web pages run on [Vercel](vercel-deployment.md) and the API runs on Render. 
 
 ## Set up
 
-1. In Render, choose **New > Blueprint** and select this repository. Use a paid plan: the free plan sleeps after 15 minutes without visitors, and cannot send email by SMTP.
+1. In Render, choose **New > Blueprint** and select this repository. Use a paid plan: the free plan sleeps after 15 minutes without visitors, and cannot send email by SMTP. [Microsoft 365 mail](microsoft-mail.md) uses HTTPS instead.
 2. Render asks for two values:
 
    | Setting | Value |
