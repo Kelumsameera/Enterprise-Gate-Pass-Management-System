@@ -8,7 +8,7 @@ The web pages run on [Vercel](vercel-deployment.md) and the API runs on Render. 
 
 ## Set up
 
-1. In Render, choose **New > Blueprint** and select this repository. Use a paid plan: the free plan sleeps after 15 minutes without visitors, and cannot send email by SMTP.
+1. In Render, choose **New > Blueprint** and select this repository. Use a paid plan: the free plan sleeps after 15 minutes without visitors, and cannot send email by SMTP. [Microsoft 365 mail](microsoft-mail.md) uses HTTPS instead.
 2. Render asks for two values:
 
    | Setting | Value |

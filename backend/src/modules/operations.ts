@@ -249,7 +249,7 @@ route('POST /settings/test-email', {
   summary: 'Send a test email to my own address', perm: 'settings.manage',
   handler: async ({ user, requestId, ip }) => {
     await sharedLimit('test-email:' + user.id, 5, 900);
-    if (!mailConfigured()) throw invalid('Email is not set up on the server. Set SMTP_URL and MAIL_FROM.');
+    if (!mailConfigured()) throw invalid('Email is not set up on the server. Set MAIL_FROM and either SMTP_URL or the Microsoft settings.');
     if (!user.email) throw invalid('Your account has no email address.');
     const error = await sendMail(user.email, tr('GPMS test email'), tr('Email from the Gate Pass Management System is working.')).then(() => null, (e) => String(e.code ?? 'ERROR'));
     await audit(db, { user, requestId, ip }, 'settings.test_email', 'settings', null, { ok: !error, error });

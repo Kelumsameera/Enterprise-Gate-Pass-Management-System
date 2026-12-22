@@ -19,6 +19,9 @@
   incident is opened, and an administrator can delete it.
 - `npm run key:rotate` moves everything encrypted or sealed to a new `APP_KEY`. See [Security](security.md#changing-app_key).
 
+**Email**
+- Email can be sent through Microsoft 365 with OAuth instead of a mailbox password. See [Microsoft 365 mail](microsoft-mail.md).
+
 **Look and phones**
 - New look on every page, in light and dark: rounded buttons and panels, soft shadows, calmer colours, one type scale and
   small movements that stop when the device asks for less motion. All functions are where they were. The pictures in the

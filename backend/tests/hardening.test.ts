@@ -124,6 +124,7 @@ test('production refuses to start without HTTPS or with half an email setup', ()
   const start = (env: object) => spawnSync(process.execPath, [resolve(import.meta.dirname, '../src/config/config.ts')], { env: { ...process.env, NODE_ENV: 'production', MONGODB_DB_NAME: '', MONGODB_URI: 'mongodb+srv://u:p@db.example', ...env }, encoding: 'utf8' });
   assert.match(start({ APP_URL: 'http://gpms.test' }).stderr, /https/);
   assert.match(start({ APP_URL: 'https://gpms.test', SMTP_URL: 'smtp://mail', MAIL_FROM: '' }).stderr, /MAIL_FROM/);
+  assert.match(start({ APP_URL: 'https://gpms.test', MICROSOFT_CLIENT_ID: 'app', MICROSOFT_TENANT_ID: 'tenant' }).stderr, /MICROSOFT_CLIENT_SECRET/);
   assert.match(start({ APP_URL: 'https://gpms.test', MONGODB_URI: 'mongodb://db.example' }).stderr, /TLS/);
   assert.match(start({ APP_URL: 'https://gpms.test', MONGODB_DB_NAME: 'GatePassesManagementSystem_test' }).stderr, /MONGODB_DB_NAME/);
   assert.equal(start({ APP_URL: 'https://gpms.test' }).status, 0);

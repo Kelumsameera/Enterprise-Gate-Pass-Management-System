@@ -377,7 +377,7 @@
  "Email address changed.": "ඊමේල් ලිපිනය වෙනස් කරන ලදී.",
  "Email from the Gate Pass Management System is working.": "ගේට් පාස් කළමනාකරණ පද්ධතියේ විද්‍යුත් තැපෑල ක්‍රියා කරයි.",
  "Email is not set up for your account. You still get notifications in the app.": "ඔබේ ගිණුමට විද්‍යුත් තැපෑල සකසා නැත. යෙදුම තුළ දැනුම්දීම් ඔබට තවමත් ලැබේ.",
- "Email is not set up on the server. Set SMTP_URL and MAIL_FROM.": "සේවාදායකයේ විද්‍යුත් තැපෑල සකසා නැත. SMTP_URL සහ MAIL_FROM සකසන්න.",
+ "Email is not set up on the server. Set MAIL_FROM and either SMTP_URL or the Microsoft settings.": "සේවාදායකයේ විද්‍යුත් තැපෑල සකසා නැත. MAIL_FROM සමඟ SMTP_URL හෝ Microsoft සැකසුම් සකසන්න.",
  "Email is not set up on this server. Ask HR or an administrator to change your address.": "මෙම සේවාදායකයේ ඊමේල් සකසා නැත. ඔබේ ලිපිනය වෙනස් කිරීමට මානව සම්පත් අංශයෙන් හෝ පරිපාලකයෙකුගෙන් ඉල්ලන්න.",
  "Email is not set up on this system. Ask an administrator for a password link.": "මෙම පද්ධතියේ විද්‍යුත් තැපෑල සකසා නැත. මුරපද සබැඳියක් සඳහා පරිපාලකයෙකුගෙන් විමසන්න.",
  "Email notifications": "විද්‍යුත් තැපැල් දැනුම්දීම්",

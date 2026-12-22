@@ -12,7 +12,7 @@
 | "No approver is available for ..." when submitting | Set an executive and manager for the department or its parent, and check both have active accounts with the right role |
 | Pass refused at the gate | The message gives the reason: too early, expired, wrong gate, already used, or replaced code |
 | Pages do not update by themselves | The proxy must not buffer `/api/v1/events`; compare with `infrastructure/nginx/gpms.conf.template` |
-| Emails are not sent | Set `SMTP_URL` and `MAIL_FROM` on the server. An administrator can then send a test email. Without them, deliveries are recorded as not configured |
+| Emails are not sent | Set `MAIL_FROM` and `SMTP_URL` on the server, or use [Microsoft 365 mail](microsoft-mail.md). An administrator can then send a test email. Without them, deliveries are recorded as not configured |
 | A new gate pass type is missing, or `db:check` reports missing collections | Run `npm run migrate` with the owner account |
 | "This server does not record gate movements" | You are on the public server. Use the factory address |
 | "Meter reading is lower than the last recorded reading" or similar | Read the odometer again. If it was replaced, an authorised person records that on the pass or under **Vehicles** |

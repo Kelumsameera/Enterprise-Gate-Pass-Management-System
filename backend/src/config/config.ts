@@ -19,6 +19,10 @@ const env = z
     TRUST_PROXY: z.coerce.number().int().min(0).default(1),
     SMTP_URL: z.string().default(''),
     MAIL_FROM: z.string().default(''),
+    // Optional Microsoft 365 mail without a mailbox password. Used instead of SMTP_URL. Steps: docs/microsoft-mail.md
+    MICROSOFT_TENANT_ID: z.string().regex(/^[\w.-]*$/, 'must be the directory (tenant) ID').default(''),
+    MICROSOFT_CLIENT_ID: z.string().default(''),
+    MICROSOFT_CLIENT_SECRET: z.string().default(''),
     // Optional "Sign in with Google". Both come from the Google Cloud console.
     GOOGLE_CLIENT_ID: z.string().default(''),
     GOOGLE_CLIENT_SECRET: z.string().default(''),
@@ -38,6 +42,7 @@ const env = z
   .refine((e) => !e.MONGODB_DB_NAME || e.MONGODB_DB_NAME === DATABASES[e.NODE_ENV], { path: ['MONGODB_DB_NAME'], message: 'does not belong to this NODE_ENV. Use GatePassesManagementSystem (production), ..._dev (development) or ..._test (test)' })
   .refine((e) => e.NODE_ENV !== 'production' || e.MONGODB_URI.startsWith('mongodb+srv:') || /[?&]tls=true/.test(e.MONGODB_URI), { path: ['MONGODB_URI'], message: 'must use TLS in production' })
   .refine((e) => !e.SMTP_URL || (/^smtps?:/.test(e.SMTP_URL) && URL.canParse(e.SMTP_URL) && e.MAIL_FROM), { path: ['SMTP_URL'], message: 'must start with smtp:// or smtps://, and MAIL_FROM must be set too' })
+  .refine((e) => new Set([!e.MICROSOFT_TENANT_ID, !e.MICROSOFT_CLIENT_ID, !e.MICROSOFT_CLIENT_SECRET]).size === 1 && (!e.MICROSOFT_CLIENT_ID || e.MAIL_FROM), { path: ['MICROSOFT_CLIENT_ID'], message: ', MICROSOFT_TENANT_ID, MICROSOFT_CLIENT_SECRET and MAIL_FROM must be set together' })
   .refine((e) => !e.GOOGLE_CLIENT_ID === !e.GOOGLE_CLIENT_SECRET, { path: ['GOOGLE_CLIENT_ID'], message: 'and GOOGLE_CLIENT_SECRET must be set together' })
   .refine((e) => !e.VAPID_PUBLIC_KEY === !e.VAPID_PRIVATE_KEY && !e.VAPID_PUBLIC_KEY === !e.VAPID_SUBJECT, { path: ['VAPID_PUBLIC_KEY'], message: ', VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together' })
   .safeParse(process.env);
