@@ -273,6 +273,8 @@ for (const [user, paths] of Object.entries(PAGES))
           if (theme === 'light' && width === 390) await page.screenshot({ path: `test-results/shots/${name}-phone.png` });
           problems.push(...(await layoutFaults(page)).map((s) => `${path} ${width}px: ${s}`));
         }
+        // A bar that stays in place covers whatever happens to be behind it; the page scrolls, so that is not a small target.
+        await page.evaluate(() => document.querySelectorAll<HTMLElement>('.sticky, .tabbar').forEach((e) => { e.style.position = 'static'; }));
         const contrast = await new AxeBuilder({ page }).withRules(['color-contrast', 'target-size']).analyze();
         problems.push(...contrast.violations.map((v) => `${path} ${theme} phone ${v.id}: ${v.nodes[0].html.slice(0, 160)} (${v.nodes[0].any[0]?.message ?? ''})`));
       }

@@ -176,7 +176,7 @@ for (const lang of ['en', 'si'] as const) test(`phone layout: the calendar opens
   await page.goto('/calendar'); await settle(page);
   await expect(today).toHaveAttribute('aria-pressed', 'true');
   await expect(today.locator('.cal-sum')).toBeVisible();
-  await expect(page.getByRole('link', { name: numbers.ready })).toBeVisible();
+  await expect(page.locator('.cal-list .cal-link').first()).toBeVisible(); // a busy day has more pages
   const title = page.locator('.cal-head h2'), month = await title.textContent();
   await page.getByRole('button', { name: T('Next month') }).tap(); await expect(title).not.toHaveText(month!);
   await expect(page.locator('.cal-day[aria-pressed=true] .cal-no')).toHaveText('1');

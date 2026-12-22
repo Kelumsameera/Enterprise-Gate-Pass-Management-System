@@ -41,14 +41,14 @@ export function Calendar() {
         <Loaded of={counts}><div className="cal" aria-busy={counts.loading}>
           {WEEK.map((w) => <span key={w} className="cal-week" aria-hidden="true">{t(w)}</span>)}
           {days.map((d) => { const found = byDay[d] ?? [], n = found.reduce((sum, x) => sum + x.n, 0), late = found.some((x) => x.overdue > 0); return (
-            <button key={d} type="button" className={`cal-day ${d.slice(0, 7) === day.slice(0, 7) ? '' : 'other'}`} aria-pressed={d === day} aria-current={d === today ? 'date' : undefined}
-              aria-label={`${named(d)}: ${t('{n} gate passes', { n })}${late ? `, ${t('Overdue')}` : ''}`} onClick={() => set({ day: d })}>
-              <span className="cal-no num">{+d.slice(8)}</span>
-              {n > 0 && <span className={`cal-sum num ${late ? 'late' : ''}`}>{n}</span>}
-              <span className="cal-types">{found.slice(0, 3).map((x) => <span key={x.type} className="tile" data-type={x.type}><Icon name={TYPE_ICON[x.type] ?? 'pass'} size={13} />{x.n}</span>)}</span>
+            <button key={d} type="button" className={`cal-day ${d.slice(0, 7) === day.slice(0, 7) ? '' : 'other'}`} aria-pressed={d === day} aria-current={d === today ? 'date' : undefined} onClick={() => set({ day: d })}>
+              <span className="sr">{named(d)}: {t('{n} gate passes', { n })}{late && `, ${t('Overdue')}`}</span>
+              <span className="cal-no num" aria-hidden="true">{+d.slice(8)}</span>
+              {n > 0 && <span className={`cal-sum num ${late ? 'late' : ''}`} aria-hidden="true">{n}</span>}
+              <span className="cal-types" aria-hidden="true">{found.slice(0, 3).map((x) => <span key={x.type} className="tile" data-type={x.type}><Icon name={TYPE_ICON[x.type] ?? 'pass'} size={13} />{x.n}</span>)}</span>
             </button>); })}
         </div></Loaded></Panel>
-      <Panel title={named(day)}><Loaded of={list}>{list.data?.length ? <ul className="list" aria-busy={list.loading}>{list.data.map((p) => <li key={p.id}>
+      <Panel title={named(day)}><Loaded of={list}>{list.data?.length ? <ul className="list cal-list" aria-busy={list.loading}>{list.data.map((p) => <li key={p.id}>
         <span className="tile" data-type={p.type}><Icon name={TYPE_ICON[p.type] ?? 'pass'} size={14} /></span>
         <div className="grow wrap"><Link className="no num cal-link" href={`/passes/${p.id}`}>{p.passNo}</Link><div>{p.title}</div><div className="muted small num">{timeOnly(p.startsAt)}, {p.reasonName}</div></div>
         <StatusBadge type={p.type} status={p.status} overdue={p.overdue} /></li>)}</ul> : <Empty>{t('No gate passes on this day.')}</Empty>}
