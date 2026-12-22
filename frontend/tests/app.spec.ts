@@ -197,6 +197,7 @@ test('visitor registered at the gate, approved by the host, checked in by lookup
   const gate = await as(browser, 'security');
   await gate.goto('/passes/new?type=VISITOR');
   await gate.getByLabel('Visitor name').fill(visitor);
+  await expect(gate.getByRole('combobox', { name: 'Person to meet' })).not.toHaveValue(''); // the officer, until another is chosen
   await gate.getByRole('combobox', { name: 'Person to meet' }).fill('E1005');
   await gate.getByRole('listbox', { name: 'Person to meet' }).getByRole('option').first().click();
   await gate.getByLabel('Reason').selectOption('Meeting');
@@ -659,6 +660,19 @@ test('settings: search, cancel, save with a reason', async ({ browser }) => {
   await page.getByLabel('Reason for the change').fill('Browser test');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved.')).toBeVisible();
+});
+
+test('an answer that breaks off is an error, not an empty answer', async ({ browser }) => {
+  const page = await as(browser, 'employee'), cut = { status: 200, contentType: 'application/json', body: '{"data":[' };
+  await page.route(/\/api\/v1\/(saved|calendar)\?/, (r) => r.fulfill(cut));
+  // The form works without its unfinished answers. An error in the page itself would fail this test, see as().
+  const broken = page.waitForResponse('**/api/v1/saved?*');
+  await page.goto('/passes/new?type=EMPLOYEE');
+  await (await broken).finished();
+  await expect(page.getByLabel('Purpose')).toBeEditable();
+  await page.goto('/calendar');
+  await expect(page.getByText('The server cannot be reached. Check the network connection.').first()).toBeVisible();
+  await page.unrouteAll(); // the next tests use this page too
 });
 
 test('an unfinished request is kept, offered again, and can become a template', async ({ browser }) => {
