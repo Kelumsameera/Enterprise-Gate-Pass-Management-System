@@ -23,7 +23,7 @@ if (-not (Select-String -Path $envFile -Pattern '^MONGODB_OWNER_URI=.' -Quiet)) 
   Copy-Item $envFile "$envFile.before-local-db"
   Run icacls "$envFile.before-local-db" /inheritance:r /grant:r "${env:USERNAME}:F" | Out-Null
   $tail = '@mongo:27017/?replicaSet=gpms&authSource=admin&tls=true&tlsCAFile=/etc/gpms-db/ca.pem'
-  $new = [ordered]@{ COMPOSE_FILE = 'docker-compose.yml;docker-compose.local-db.yml'; MONGODB_URI = "mongodb://gpms_app:$(New-Hex)$tail"
+  $new = [ordered]@{ COMPOSE_FILE = 'docker-compose.yml;docker-compose.local-db.yml'; COMPOSE_PROFILES = 'backup'; MONGODB_URI = "mongodb://gpms_app:$(New-Hex)$tail"
     MONGODB_BACKUP_URI = "mongodb://gpms_backup:$(New-Hex)$tail"; MONGODB_OWNER_URI = "mongodb://gpms_owner:$(New-Hex)$tail" }
   if (-not (Select-String -Path $envFile -Pattern '^BACKUP_KEY=.' -Quiet)) { $new.BACKUP_KEY = [Convert]::ToBase64String((New-Secret 32)) }
   $lines = @([IO.File]::ReadAllLines($envFile) | Where-Object { -not ($_ -cmatch '^([A-Z_]+)=' -and $new.Contains($matches[1])) })
@@ -54,4 +54,4 @@ if ($LASTEXITCODE -ne 0) { throw 'The database could not be prepared' }
 Run docker compose run --rm tools backend/src/database/migrate.ts
 Run docker compose run --rm tools backend/src/database/local-accounts.ts
 Run docker compose run --rm api node backend/src/database/check.ts
-Write-Output 'The database is ready. Start the application with: docker compose --profile backup up -d --wait'
+Write-Output 'The database is ready. Start the application with: docker compose up -d --wait'

@@ -35,7 +35,7 @@ You need Git and Docker Desktop with Linux containers. Docker Desktop must start
    powershell -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -Migrate
    ```
 4. Create the first administrator and turn on backups: steps 5 and 6 of [Factory server](onpremise-deployment.md).
-5. Turn on automatic deployment. Use PowerShell as administrator, signed in as the Windows user that runs Docker Desktop:
+5. Turn on automatic deployment. Use the Windows user that runs Docker Desktop. As administrator it becomes a scheduled task, otherwise an entry in that user's Startup folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -Install
    ```
@@ -57,6 +57,6 @@ Users may notice a short interruption while the containers are replaced. Going b
 
 If the [changes](CHANGELOG.md) mention new collections, also update the application's database rights: [MongoDB Atlas](mongodb-atlas-setup.md), `npm run db:role`.
 
-To stop automatic deployment, disable the task **GPMS automatic deployment** in Windows Task Scheduler and restart the server, or end the task's PowerShell process.
+To stop automatic deployment, disable **GPMS automatic deployment** in Windows Task Scheduler, or delete it from the Startup folder (`shell:startup`), and restart the server.
 
 If the repository becomes private, give Git on the server its own read-only access to it, for example a deploy key.

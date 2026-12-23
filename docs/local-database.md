@@ -14,10 +14,10 @@ Do steps 1 to 3 of [Factory server](onpremise-deployment.md) first. `MONGODB_URI
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\deploy\local-db.ps1
-docker compose --profile backup up -d --wait
+docker compose up -d --wait
 ```
 
-The script makes the certificate, the accounts and their passwords, and prepares the database. It shows no passwords. Docker Desktop may ask to share folders of the project: choose **Yes**, and run the script again if it stopped. They are in `.env`; the earlier `.env` is kept as `.env.before-local-db`. Delete that file when everything works.
+The second command also starts the daily backup. The script makes the certificate, the accounts and their passwords, and prepares the database. It shows no passwords. Docker Desktop may ask to share folders of the project: choose **Yes**, and run the script again if it stopped. They are in `.env`; the earlier `.env` is kept as `.env.before-local-db`. Delete that file when everything works.
 
 - The database has no open port. Only the containers of this project reach it, over TLS.
 - The application's account cannot change history. The backup account can only read, and note when the last backup was made.

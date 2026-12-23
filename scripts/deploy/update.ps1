@@ -14,11 +14,22 @@ if ($Install) {
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Loop"
   $user = "$env:USERDOMAIN\$env:USERNAME"
   $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1)
-  Register-ScheduledTask -TaskName 'GPMS automatic deployment' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $settings -User $user -Force | Out-Null
-  Start-ScheduledTask -TaskName 'GPMS automatic deployment'
+  try {
+    Register-ScheduledTask -TaskName 'GPMS automatic deployment' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $settings -User $user -Force | Out-Null
+    Start-ScheduledTask -TaskName 'GPMS automatic deployment'
+  } catch {
+    # Without administrator rights Windows refuses the task. The user's own Startup folder does the same.
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Startup'))\GPMS automatic deployment.lnk")
+    $link.TargetPath = "$PSHOME\powershell.exe"; $link.Arguments = $action.Arguments; $link.WorkingDirectory = $root; $link.WindowStyle = 7
+    $link.Save()
+    Start-Process $link.TargetPath $link.Arguments -WindowStyle Hidden
+    Write-Output 'Installed in the Startup folder of this user.'
+  }
   Write-Output "Installed. Log: $log"; exit 0
 }
 if ($Loop) {
+  $only = New-Object Threading.Mutex($false, 'gpms-deploy-loop')
+  try { if (-not $only.WaitOne(0)) { exit 0 } } catch [Threading.AbandonedMutexException] { }
   # A new process every time, so an update of this file is used at once.
   while ($true) {
     cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" >> `"$log`" 2>&1"
