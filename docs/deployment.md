@@ -7,11 +7,11 @@
 | The system inside the factory. **Start here** | [Factory server](onpremise-deployment.md) |
 | People to request and approve from outside as well | First the factory server, then [Factory and public together](hybrid-deployment.md) |
 
-Both need a [MongoDB Atlas database](mongodb-atlas-setup.md). Afterwards, complete the [checks after installation](deployment-verification.md).
+Both need a [MongoDB Atlas database](mongodb-atlas-setup.md). The factory server alone can also use a [database of its own](local-database.md). Afterwards, complete the [checks after installation](deployment-verification.md).
 
 ## Update
 
-The factory server can do this by itself after each tested commit: [Automatic deployment](automatic-deployment.md). By hand:
+The factory server can do this by itself after each commit to `main`: [Automatic deployment](automatic-deployment.md). By hand:
 
 1. Make a [backup](backup-restore.md).
 2. Copy the new version over the old one. Keep `.env`, `infrastructure/nginx/certs` and `backups`.

@@ -12,7 +12,7 @@ Get approval before storing company records outside the company. Only test data 
    |---|---|---|
    | Owner | `dbOwner` on `GatePassesManagementSystem` | Installing and updating. Keep it in the password vault, not on the server |
    | Application | The role made below | `MONGODB_URI` on the servers |
-   | Backup | `read` on `GatePassesManagementSystem` | `MONGODB_BACKUP_URI` |
+   | Backup | `read` on `GatePassesManagementSystem`, and `readWrite` on its collection `system_status` | `MONGODB_BACKUP_URI` |
 
 4. Make the application's role. This prints a command for the [Atlas CLI](https://www.mongodb.com/docs/atlas/cli/current/):
    ```bash

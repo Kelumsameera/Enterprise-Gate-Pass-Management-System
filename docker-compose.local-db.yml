@@ -1,0 +1,47 @@
+# Adds a MongoDB on this server, for a factory whose network does not let the server reach MongoDB Atlas.
+# Set up with scripts/deploy/local-db.ps1, which also adds this file to COMPOSE_FILE in .env. See docs/local-database.md
+# All company records are then in the volume "gpms_mongo". "docker compose down -v" would delete them.
+x-ca: &ca ./infrastructure/mongo/ca.pem:/etc/gpms-db/ca.pem:ro
+
+services:
+  mongo:
+    image: mongo:8.0
+    hostname: mongo
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+    # No ports: only the containers of this project can reach the database.
+    networks: [web]
+    volumes:
+      - mongo:/data/db
+      - ./infrastructure/mongo:/keys:ro
+    # MongoDB refuses a key that others can read, and files shared from Windows always look that way.
+    entrypoint: ["bash", "-c"]
+    command:
+      - >-
+        install -d -o mongodb -g mongodb -m 700 /etc/gpms-db &&
+        install -o mongodb -g mongodb -m 400 /keys/ca.pem /keys/server.pem /keys/replica.key /etc/gpms-db/ &&
+        exec docker-entrypoint.sh mongod --bind_ip_all --replSet gpms --keyFile /etc/gpms-db/replica.key --wiredTigerCacheSizeGB 1
+        --tlsMode requireTLS --tlsCertificateKeyFile /etc/gpms-db/server.pem --tlsCAFile /etc/gpms-db/ca.pem --tlsAllowConnectionsWithoutCertificates
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "localhost", "--tls", "--tlsCAFile", "/keys/ca.pem", "--eval", "if (!db.hello().isWritablePrimary) quit(1)"]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+      start_interval: 3s
+    stop_grace_period: 60s
+
+  api:
+    volumes: [*ca]
+    depends_on: { mongo: { condition: service_healthy } }
+  backup:
+    volumes: [*ca]
+    depends_on: { mongo: { condition: service_healthy } }
+  tools:
+    volumes: [*ca]
+    environment:
+      MONGODB_APP_URI: ${MONGODB_URI}
+      MONGODB_BACKUP_URI: ${MONGODB_BACKUP_URI:-}
+
+volumes:
+  mongo:
