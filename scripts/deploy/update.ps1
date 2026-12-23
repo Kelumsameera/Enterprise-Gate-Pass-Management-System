@@ -1,11 +1,10 @@
-# Keeps the factory server on the newest commit of main that passed every CI check. Steps: docs/automatic-deployment.md
+# Keeps the factory server on the newest commit of main. GitHub Actions is not needed. Steps: docs/automatic-deployment.md
 #   update.ps1            deploy now, if there is something new
 #   update.ps1 -Migrate   also update the database. Needed the first time, and when the log asks for it
 #   update.ps1 -Retry     try again after a failed deployment
 #   update.ps1 -Install   check every two minutes from now on, while this Windows user is signed in
 # The server only makes outgoing requests, so nobody can start a deployment, or run anything here, from outside.
-param([switch]$Migrate, [switch]$Retry, [switch]$Install, [switch]$Loop,
-  [string]$Api = 'https://api.github.com/repos/Kelumsameera/Enterprise-Gate-Pass-Management-System/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1')
+param([switch]$Migrate, [switch]$Retry, [switch]$Install, [switch]$Loop)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $root
@@ -46,18 +45,13 @@ $mutex = New-Object Threading.Mutex($false, 'gpms-deploy')
 try { $mine = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $mine = $true }
 if (-not $mine) { Say 'Another deployment is running.'; exit 0 }
 try {
-  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
   $deployed = Read-State $deployedFile
-  $run = @((Invoke-RestMethod -Uri $Api -UseBasicParsing -TimeoutSec 30).workflow_runs)[0]
-  if (-not $run) { if ($Migrate -or $Retry) { Say 'No commit on main has passed CI yet.' }; exit 0 }
-  $target = [string]$run.head_sha
-  if ($target -notmatch '^[0-9a-f]{40}$') { throw 'Unexpected answer from GitHub' }
+  Run git fetch --quiet origin main
+  $target = [string](git rev-parse origin/main)
+  if ($target -notmatch '^[0-9a-f]{40}$') { throw 'The newest commit of main could not be read' }
   if ($target -eq $deployed -and -not $Migrate) { exit 0 }
   if ($target -eq (Read-State $stoppedFile) -and -not ($Migrate -or $Retry)) { exit 0 }
 
-  Run git fetch --quiet origin main
-  git merge-base --is-ancestor $target origin/main
-  if ($LASTEXITCODE -ne 0) { throw "$target is not on main" }
   if ($deployed -and $target -ne $deployed) {
     git merge-base --is-ancestor $target $deployed
     if ($LASTEXITCODE -eq 0) { exit 0 } # older than what runs now
@@ -84,11 +78,17 @@ try {
     Run git checkout --quiet --detach $target
     Run docker compose build api web
     if ($Migrate) {
-      $secret = Read-Host 'MongoDB address of the database owner (not saved)' -AsSecureString
-      try {
-        $env:MONGODB_OWNER_URI = (New-Object Net.NetworkCredential('', $secret)).Password
+      if (Select-String -Path .env -Pattern '^MONGODB_OWNER_URI=.' -Quiet) {
+        # Database on this server: its owner is in .env, and the application's rights are kept here too.
         Run docker compose run --rm tools backend/src/database/migrate.ts
-      } finally { Remove-Item Env:MONGODB_OWNER_URI -ErrorAction SilentlyContinue }
+        Run docker compose run --rm tools backend/src/database/local-accounts.ts
+      } else {
+        $secret = Read-Host 'MongoDB address of the database owner (not saved)' -AsSecureString
+        try {
+          $env:MONGODB_OWNER_URI = (New-Object Net.NetworkCredential('', $secret)).Password
+          Run docker compose run --rm tools backend/src/database/migrate.ts
+        } finally { Remove-Item Env:MONGODB_OWNER_URI -ErrorAction SilentlyContinue }
+      }
     }
     Start-App
     Set-Content $deployedFile $target

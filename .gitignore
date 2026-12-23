@@ -18,6 +18,8 @@ frontend/next-env.d.ts
 *.p12
 infrastructure/nginx/certs/*
 !infrastructure/nginx/certs/.gitkeep
+infrastructure/mongo/*
+!infrastructure/mongo/.gitkeep
 
 # Company data
 storage/
