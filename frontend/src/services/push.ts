@@ -1,7 +1,9 @@
 // Push messages on this browser. Nothing is installed or asked for until the person turns them on.
 import { api } from './api';
+import { inApp } from './apps';
 
-const supported = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+// The web view inside our own apps has these names, but no push service behind them.
+const supported = () => typeof navigator !== 'undefined' && !inApp() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const registered = async () => (supported() ? navigator.serviceWorker.getRegistration('/') : undefined);
 const current = async () => (await registered())?.pushManager.getSubscription() ?? null;
 const hash = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');

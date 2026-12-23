@@ -2,6 +2,12 @@
 
 ## V2 (branch `v2-upgrade`, not released)
 
+**Apps**
+- "Get the app" on the sign-in page: a Windows setup file, an Android app, and installation from the browser for iPhone,
+  Mac and others. See [apps](apps.md).
+- Installation on a Linux server without Docker, with automatic deployment and a trusted certificate:
+  `scripts/deploy/linux`.
+
 **Fixed**
 - Live monitor figures are counted by the database for every active pass. Before, they were counted from the first 500
   only, so with more passes the overdue and "outside" numbers were too low. The list now has pages, search and

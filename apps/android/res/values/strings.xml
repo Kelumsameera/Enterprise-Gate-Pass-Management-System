@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gate Pass</string>
+    <string name="offline">The Gate Pass server cannot be reached. Check the internet connection, then try again.</string>
+    <string name="again">Try again</string>
+    <string name="saved">Saved in Downloads: %1$s</string>
+    <string name="not_saved">The file could not be saved.</string>
+    <string name="allow_and_repeat">Allow access to files, then download again.</string>
+    <string name="no_app">No app on this phone can open this.</string>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/back</item>
+        <item name="android:statusBarColor">@color/back</item>
+        <item name="android:navigationBarColor">@color/back</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <color name="back">#f2f3f5</color>
+    <color name="white">#ffffff</color>
+</resources>

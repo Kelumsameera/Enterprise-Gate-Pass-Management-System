@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline">සේවාදායකයට සම්බන්ධ විය නොහැක. අන්තර්ජාල සම්බන්ධතාව පරීක්ෂා කර නැවත උත්සාහ කරන්න.</string>
+    <string name="again">නැවත උත්සාහ කරන්න</string>
+    <string name="saved">Downloads තුළ සුරැකිණි: %1$s</string>
+    <string name="not_saved">ගොනුව සුරැකීමට නොහැකි විය.</string>
+    <string name="allow_and_repeat">ගොනු වෙත ප්‍රවේශයට අවසර දී නැවත බාගන්න.</string>
+    <string name="no_app">මෙය විවෘත කළ හැකි යෙදුමක් මෙම දුරකථනයේ නැත.</string>
+</resources>

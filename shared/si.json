@@ -1647,5 +1647,18 @@
  "{v} KB": "{v} KB",
  "{v} MB": "{v} MB",
  "{v} h {v2} min": "පැය {v} මිනිත්තු {v2}",
- "{what} was not found.": "{what}: හමු නොවීය."
+ "{what} was not found.": "{what}: හමු නොවීය.",
+ "Get the app": "යෙදුම ලබාගන්න",
+ "For this device": "මෙම උපාංගයට",
+ "Download for Windows": "Windows සඳහා බාගන්න",
+ "Download for Android": "Android සඳහා බාගන්න",
+ "Open the downloaded file to install. If Windows says the publisher is unknown, choose More info, then Run anyway.": "ස්ථාපනය කිරීමට බාගත් ගොනුව විවෘත කරන්න. ප්‍රකාශකයා නොදන්නා බව Windows පැවසුවහොත්, More info තෝරා Run anyway තෝරන්න.",
+ "Open the downloaded file. If the phone asks, allow this browser to install apps, then go back and choose Install. Android 8 or newer.": "බාගත් ගොනුව විවෘත කරන්න. දුරකථනය ඇසුවහොත්, යෙදුම් ස්ථාපනය කිරීමට මෙම බ්‍රවුසරයට අවසර දී, ආපසු ගොස් Install තෝරන්න. Android 8 හෝ ඊට අලුත් විය යුතුය.",
+ "iPhone, iPad, Mac and others": "iPhone, iPad, Mac සහ වෙනත්",
+ "Install from this browser": "මෙම බ්‍රවුසරයෙන් ස්ථාපනය කරන්න",
+ "Open this page in Safari.": "මෙම පිටුව Safari හි විවෘත කරන්න.",
+ "Tap the Share button.": "Share බොත්තම තට්ටු කරන්න.",
+ "Choose Add to Home Screen, then Add.": "Add to Home Screen තෝරා, Add තෝරන්න.",
+ "iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen. Computer: open this page in Chrome or Edge and choose Install in the address bar. On a Mac, Safari has File, then Add to Dock.": "iPhone හෝ iPad: මෙම පිටුව Safari හි විවෘත කර, Share තට්ටු කර, Add to Home Screen තෝරන්න. පරිගණකය: මෙම පිටුව Chrome හෝ Edge හි විවෘත කර ලිපින තීරුවේ Install තෝරන්න. Mac හි Safari තුළ File, පසුව Add to Dock තෝරන්න.",
+ "The app is installed on this device.": "යෙදුම මෙම උපාංගයේ ස්ථාපනය කර ඇත."
 }
