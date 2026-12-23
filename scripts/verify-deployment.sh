@@ -5,8 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 CA=(); [ "${1:-}" = --ca ] && CA=(--cacert "$2")
 value() { sed -n "s/^$1=//p" .env | tail -1; }
-NAME=$(value SERVER_NAME)
-CURL=(curl -sS --max-time 10 --resolve "$NAME:443:127.0.0.1" --resolve "$NAME:80:127.0.0.1" "${CA[@]}")
+NAME=$(value SERVER_NAME); HTTP_PORT=$(value HTTP_PORT); HTTP_PORT=${HTTP_PORT:-80}
+CURL=(curl -sS --max-time 10 --resolve "$NAME:443:127.0.0.1" --resolve "$NAME:$HTTP_PORT:127.0.0.1" "${CA[@]}")
 fails=0
 check() { # check "description" command...
   local what=$1; shift
@@ -32,7 +32,7 @@ check "The application account cannot remove collections" api "const r = await d
 
 check "Trusted HTTPS connection" "${CURL[@]}" -f "https://$NAME/api/v1/health/ready"
 OLD=$("${CURL[@]}" --tls-max 1.2 "https://$NAME/login" 2>&1); check "TLS 1.2 is refused" has "protocol version|alert" "$OLD"
-R=$("${CURL[@]}" -I "http://$NAME/login" 2>&1); check "HTTP redirects to HTTPS" has '^location: https://' "$R"
+R=$("${CURL[@]}" -I "http://$NAME:$HTTP_PORT/login" 2>&1); check "HTTP redirects to HTTPS" has '^location: https://' "$R"
 PAGE=$("${CURL[@]}" -D - "https://$NAME/login" 2>&1)
 check "Sign-in page opens" has 'HTTP/[0-9.]+ 200' "$PAGE"
 check "HSTS header" has '^strict-transport-security' "$PAGE"

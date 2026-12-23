@@ -11,6 +11,8 @@ Both need a [MongoDB Atlas database](mongodb-atlas-setup.md). Afterwards, comple
 
 ## Update
 
+The factory server can do this by itself after each tested commit: [Automatic deployment](automatic-deployment.md). By hand:
+
 1. Make a [backup](backup-restore.md).
 2. Copy the new version over the old one. Keep `.env`, `infrastructure/nginx/certs` and `backups`.
 3. Update the database with the owner account, then start the new version:
