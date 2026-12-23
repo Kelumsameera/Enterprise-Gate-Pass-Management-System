@@ -7,6 +7,7 @@ import { Alert, Button, Input } from '@/components/ui';
 import { useData, useForm } from '@/hooks/data';
 import { LanguageSwitch, languageChosen, mark, pageLanguage, say, t, useLanguage } from '@/i18n';
 import { api, ApiError } from '@/services/api';
+import { installed } from '@/services/apps';
 
 const never = () => () => {};
 /** Part of the address. Empty until scripts run, so the server and the browser draw the same page. */
@@ -28,7 +29,7 @@ function GoogleButton({ label }: { label: string }) {
 const PARTS: [IconName, string][] = [['users', mark('Employee movement')], ['car', mark('Vehicle movement')], ['box', mark('Material and asset control')], ['truck', mark('Shipment and dispatch')], ['badge', mark('Visitor management')], ['bell', mark('Real-time notifications')]];
 
 /** `long` forms scroll over the whole sheet, so its top is wider and the coloured corner is left out. */
-function Frame({ title, long, children }: { title: string; long?: boolean; children: ReactNode }) {
+export function Frame({ title, long, children }: { title: string; long?: boolean; children: ReactNode }) {
   const brand = useData('/branding');
   const { setLang } = useLanguage(), usual = brand.data?.language;
   useEffect(() => { if (usual && usual !== pageLanguage() && !languageChosen()) setLang(usual); }, [usual]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -47,6 +48,9 @@ function Frame({ title, long, children }: { title: string; long?: boolean; child
 
 /** On a phone the keyboard would cover the page at once. */
 const wideScreen = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 941px)').matches;
+
+/** Not shown in the installed app itself. */
+export function AppLink() { return installed() ? null : <a className="btn plain" href="/download"><Icon name="download" />{t('Get the app')}</a>; }
 
 export function Login() {
   const brand = useData('/branding'), google = useQuery('google');
@@ -75,7 +79,7 @@ export function Login() {
     <Alert>{f.message || (mode === 'login' && GOOGLE[google] ? t(GOOGLE[google]) : '')}</Alert>
     <Button type="submit" variant="primary" busy={f.busy} icon="in" className="go">{t('Sign in')}<Icon name="next" size={20} /></Button>
     {mode === 'login' && brand.data?.google && <GoogleButton label={t('Sign in with Google')} />}
-    {mode === 'login' ? <><Button variant="plain" className="forgot" onClick={() => setMode('forgot')}>{t('Forgot password?')}</Button>{brand.data?.registration && <a className="btn" href="/register">{t('Create an account')}</a>}</> : <Button variant="plain" onClick={() => setMode('login')}>{t('Back')}</Button>}
+    {mode === 'login' ? <><Button variant="plain" className="forgot" onClick={() => setMode('forgot')}>{t('Forgot password?')}</Button>{brand.data?.registration && <a className="btn" href="/register">{t('Create an account')}</a>}<AppLink /></> : <Button variant="plain" onClick={() => setMode('login')}>{t('Back')}</Button>}
   </form></Frame>;
 }
 

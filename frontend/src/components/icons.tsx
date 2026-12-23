@@ -1,11 +1,11 @@
-import { TbAlertTriangle, TbArrowRight, TbBarrierBlock, TbBell, TbBook2, TbBrandGoogle, TbBuilding, TbBuildingCottage, TbCalendar, TbCamera, TbCar, TbChartBar, TbCheck, TbChevronLeft, TbChevronRight, TbClipboardList, TbClock, TbEye, TbEyeOff, TbId, TbKey, TbLanguage, TbLayoutDashboard, TbLock, TbLogin2, TbLogout, TbMenu2, TbMoon, TbPackage, TbPlus, TbRepeat, TbScale, TbScan, TbSearch, TbSettings, TbShip, TbSitemap, TbTicket, TbTrash, TbTruck, TbUser, TbUserPlus, TbUsers, TbX } from 'react-icons/tb';
+import { TbDeviceDesktop, TbDeviceMobile, TbDownload, TbWorld, TbAlertTriangle, TbArrowRight, TbBarrierBlock, TbBell, TbBook2, TbBrandGoogle, TbBuilding, TbBuildingCottage, TbCalendar, TbCamera, TbCar, TbChartBar, TbCheck, TbChevronLeft, TbChevronRight, TbClipboardList, TbClock, TbEye, TbEyeOff, TbId, TbKey, TbLanguage, TbLayoutDashboard, TbLock, TbLogin2, TbLogout, TbMenu2, TbMoon, TbPackage, TbPlus, TbRepeat, TbScale, TbScan, TbSearch, TbSettings, TbShip, TbSitemap, TbTicket, TbTrash, TbTruck, TbUser, TbUserPlus, TbUsers, TbX } from 'react-icons/tb';
 
 /** All icons come from one set (Tabler), so they share the same line. */
 const ICONS = {
   home: TbLayoutDashboard, pass: TbTicket, check: TbCheck, x: TbX, scan: TbScan, eye: TbEye, alert: TbAlertTriangle, users: TbUsers, building: TbBuilding, gate: TbBarrierBlock,
   key: TbKey, flow: TbSitemap, chart: TbChartBar, log: TbClipboardList, gear: TbSettings, bell: TbBell, menu: TbMenu2, moon: TbMoon, user: TbUser, out: TbLogout, plus: TbPlus,
   truck: TbTruck, loop: TbRepeat, box: TbPackage, scale: TbScale, ship: TbShip, badge: TbId, booth: TbBuildingCottage, camera: TbCamera, search: TbSearch, clock: TbClock,
-  language: TbLanguage, trash: TbTrash, google: TbBrandGoogle, join: TbUserPlus, car: TbCar, book: TbBook2, lock: TbLock, hide: TbEyeOff, in: TbLogin2, next: TbArrowRight, calendar: TbCalendar, back: TbChevronLeft, forward: TbChevronRight,
+  language: TbLanguage, trash: TbTrash, google: TbBrandGoogle, join: TbUserPlus, car: TbCar, book: TbBook2, lock: TbLock, hide: TbEyeOff, in: TbLogin2, next: TbArrowRight, calendar: TbCalendar, back: TbChevronLeft, download: TbDownload, desktop: TbDeviceDesktop, phone: TbDeviceMobile, globe: TbWorld, forward: TbChevronRight,
 };
 export type IconName = keyof typeof ICONS;
 /** SmartInnovate, who made the system: a gate pass with its notch, and the spark of an idea in it. */

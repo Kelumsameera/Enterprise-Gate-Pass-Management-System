@@ -663,3 +663,8 @@ dialog, .side, .pop, .options { overscroll-behavior: contain; }
   .cal-types { display: none; }
 }
 @media (max-width: 640px), (pointer: coarse) { .cal-link { display: inline-flex; align-items: center; min-height: 44px; } }
+
+/* The page "Get the app" */
+.app-choice { display: grid; gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--control); }
+.app-choice h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 17px; margin: 0; } .app-choice p { margin: 0; }
+.app-steps { list-style: decimal; margin: 0; padding-left: 22px; display: grid; gap: 6px; }

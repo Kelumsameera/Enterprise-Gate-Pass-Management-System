@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 're
 import { useData } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api } from '@/services/api';
+import { installed } from '@/services/apps';
 import { Mfa } from '@/features/profile';
 import { Icon, Maker, type IconName } from './icons';
 import { LanguageSwitch, mark, say, t } from '@/i18n';
@@ -104,6 +105,7 @@ function Account({ onSignOut }: { onSignOut: () => void }) {
     <button type="button" className="btn plain account" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}><Avatar name={user.displayName} photoId={photoId} /><span className="who"><span className="sr">{t('My account')}: </span>{user.displayName}</span></button>
     {open && <div className="panel pop menu"><div className="menu-who"><Avatar name={user.displayName} photoId={photoId} size={44} /><div className="wrap"><strong>{user.displayName}</strong><div className="muted small">{user.roles.map((r) => t(r.name)).join(', ')}</div></div></div>
       <Link href="/profile" onClick={close}><Icon name="user" />{t('My Profile')}</Link><Link href="/profile#password" onClick={close}><Icon name="key" />{t('Change password')}</Link>
+      {!installed() && <a href="/download"><Icon name="download" />{t('Get the app')}</a>}
       <div className="menu-row"><Icon name="language" />{t('Language')}<span className="grow" /><Language /></div>
       <button type="button" onClick={onSignOut}><Icon name="out" />{t('Sign out')}</button></div>}
   </div>;
