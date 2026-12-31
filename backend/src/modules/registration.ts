@@ -15,6 +15,7 @@ import { AppError, conflict, forbidden, invalid } from '../utils/errors.ts';
 import { lang, tr } from '../utils/language.ts';
 import { join, list, mustExist } from '../utils/query.ts';
 import { password } from './auth.ts';
+import { chosenWorkflow } from '../workflows/approvals.ts';
 import { assertOutranks, userBody } from './users.ts';
 
 route('GET /auth/register', {
@@ -69,7 +70,7 @@ const tell = (r: any, text: string) => { if (r.email && mailConfigured()) sendMa
 
 route('POST /registrations/:id/approve', {
   summary: 'Create the account. Only people who manage accounts can give a role other than Employee', perm: 'registration.approve',
-  body: z.object({ employeeId: z.number().int().positive('Choose the employee record'), username: userBody.shape.username, roleIds: z.array(z.number().int()).max(20).default([]) }),
+  body: z.object({ employeeId: z.number().int().positive('Choose the employee record'), username: userBody.shape.username, workflowId: z.number().int().positive().nullish(), roleIds: z.array(z.number().int()).max(20).default([]) }),
   handler: async ({ body: b, id, ...ctx }) => {
     const r = await tx(async (t) => {
       const before = await decide(t, id(), { status: 'APPROVED', decidedBy: ctx.user.id });
@@ -87,7 +88,12 @@ route('POST /registrations/:id/approve', {
       const userId = await nextId('users');
       await c.users.insertOne(newUser({ _id: userId, username: b.username, displayName: e.fullName, employeeId: e._id, roleIds, email: before.email, language: before.language, passwordHash: before.passwordHash, status: 'ACTIVE',
         ...(before.googleSub && { googleSub: before.googleSub }) }), t.o);
-      await audit(t, ctx, 'registration.approve', 'user', userId, { requestId: id(), username: b.username, employeeId: e._id, roleIds });
+      // The employee record gets what the person gave, but only where it is still empty: HR's own entries stay.
+      const given = Object.fromEntries((['phone', 'email'] as const).filter((k) => before[k] && !e[k]).map((k) => [k, before[k]]));
+      if (b.workflowId && !can(ctx.user, 'employee.manage')) throw forbidden();
+      const record = { ...given, ...(b.workflowId && { workflowId: await chosenWorkflow(t, b.workflowId) }) };
+      if (Object.keys(record).length) await c.employees.updateOne({ _id: e._id }, { $set: { ...record, updatedAt: new Date() } }, t.o);
+      await audit(t, ctx, 'registration.approve', 'user', userId, { requestId: id(), username: b.username, employeeId: e._id, roleIds, workflowId: b.workflowId ?? null, filled: Object.keys(given) });
       return before;
     });
     tell(r, tr('Your account is ready. Username: {username}', { username: b.username }, r.language));

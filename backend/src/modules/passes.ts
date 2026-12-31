@@ -54,7 +54,7 @@ route('GET /passes', {
       // A pass number has its own index. Other text is looked for in every pass the person may see.
       q.q && (/^[a-z]{2,5}-\d{4}-\d+$/i.test(q.q) ? { passNo: { $regex: `^${q.q.toUpperCase()}` } } : { $or: ['passNo', 'title', 'employee.employeeNo', 'purpose', 'vehicleNo'].map((k) => ({ [k]: contains(q.q!) })) })]);
     const page = await list('gate_passes', match, q.sort === 'starts' ? { startsAt: 1, _id: 1 } : { _id: q.sort === 'oldest' ? 1 : -1 }, q, [...passNames(),
-      { $project: { passNo: 1, type: 1, status: 1, purpose: 1, startsAt: 1, returnDueAt: 1, returnRequired: 1, createdAt: 1, title: 1, reasonName: 1, requesterName: 1, departmentName: 1, gateName: 1 } }]);
+      { $project: { passNo: 1, type: 1, status: 1, purpose: 1, startsAt: 1, returnDueAt: 1, returnRequired: 1, createdAt: 1, title: 1, reasonName: 1, requesterName: 1, departmentName: 1, gateName: 1, firstDirection: 1, movementCount: 1, firstMovementAt: 1, lastMovementAt: 1 } }]);
     page.rows = page.rows.map((p: any) => ({ ...p, overdue: isOverdue(p) }));
     return page;
   },

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLanguage } from '@/i18n';
-import { ApiError, request } from '@/services/api';
+import { ApiError, request, serverNow } from '@/services/api';
 
 export type Topic = 'passes' | 'movements' | 'notifications' | 'incidents';
 
@@ -47,6 +47,13 @@ export function useData<T = any>(path: string | null, topics: Topic[] = [], keep
   // Only until the first answer of this page arrives. `loading` stays true, so the page shows that it is refreshing.
   const old = keep && path && !same ? kept.get(lang + path) : undefined;
   return { data: same ? state.data : old?.data as T | undefined, meta: same ? state.meta : old?.meta, error: state.path === path ? state.error : undefined, loading: !!path && state.path !== path, reload };
+}
+
+/** The server's time, renewed twice a minute, for times that are still running. */
+export function useNow() {
+  const [now, setNow] = useState(serverNow);
+  useEffect(() => { const timer = setInterval(() => setNow(serverNow()), 30_000); return () => clearInterval(timer); }, []);
+  return now;
 }
 
 export function useForm<T extends Record<string, any>>(initial: T) {

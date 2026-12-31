@@ -3,7 +3,7 @@
 import type { IndexDescription } from 'mongodb';
 import { ALL_TYPES, APPROVAL_TYPES, PASS_STATUSES, vehicleKey, words } from '../../../shared/domain.ts';
 import { COLLECTIONS, c, client, database, nextId, tx, type Name } from './db.ts';
-import { GM_TYPES, PERMISSIONS, REASONS, RETENTION, ROLES, SETTINGS, STEP_NAMES, TEMPLATES } from './reference.ts';
+import { GM_TYPES, PERMISSIONS, READY_WORKFLOWS, REASONS, RETENTION, ROLES, SETTINGS, STEP_NAMES, TEMPLATES } from './reference.ts';
 
 const way = { enum: ['IN', 'OUT'] }, str = { bsonType: 'string' }, date = { bsonType: 'date' }, num = { bsonType: ['int', 'long', 'double'] };
 /** Rules the database itself enforces, whatever the application does. */
@@ -35,11 +35,11 @@ const INDEXES: Partial<Record<Name, IndexDescription[]>> = {
   password_tokens: [u({ tokenHash: 1 }), ...i({ userId: 1 })],
   gates: [u({ code: 1 }), u({ name: 1 }), ...i({ officerIds: 1 })],
   vehicles: [u({ key: 1 })],
-  workflows: [u({ passType: 1, departmentId: 1 }, { isActive: true })],
+  workflows: [u({ passType: 1, departmentId: 1, choiceId: 1 }, { isActive: true })],
   pass_reasons: [u({ passType: 1, name: 1 })],
   gate_passes: [u({ passNo: 1 }), u({ 'qr.hash': 1 }, { 'qr.hash': { $exists: true } }), u({ requesterId: 1, clientKey: 1 }, { clientKey: { $type: 'string' } }),
     ...i({ status: 1, type: 1 }, { requesterId: 1, _id: -1 }, { departmentId: 1, _id: -1 }, { createdAt: -1 }, { submittedAt: -1 }, { returnDueAt: 1, status: 1 }, { 'employee.employeeId': 1 },
-      { 'visitor.hostEmployeeId': 1 }, { responsibleEmployeeId: 1 }, { vehicleKey: 1, status: 1 }, { linkedPassId: 1 }, { recipients: 1 }, { type: 1, 'meter.startAt': -1 }, { 'approvals.id': 1 }, { 'approvals.assignees': 1, status: 1 }, { 'approvals.decidedBy': 1 })],
+      { 'visitor.hostEmployeeId': 1 }, { responsibleEmployeeId: 1 }, { vehicleKey: 1, status: 1 }, { linkedPassId: 1 }, { recipients: 1 }, { type: 1, 'meter.startAt': -1 }, { type: 1, firstMovementAt: -1 }, { 'approvals.id': 1 }, { 'approvals.assignees': 1, status: 1 }, { 'approvals.decidedBy': 1 })],
   gate_movements: [u({ passId: 1, sequenceNo: 1 }), ...i({ occurredAt: -1 }, { gateId: 1, occurredAt: -1 }, { departmentId: 1, occurredAt: -1 }, { officerId: 1, occurredAt: -1 })],
   gate_verifications: i({ passId: 1 }),
   approval_delegations: i({ toUserId: 1 }, { fromUserId: 1 }),
@@ -148,7 +148,22 @@ const REFERENCE: [version: string, run: () => Promise<void>][] = [['001_referenc
 }], ['006_send_back', async () => {
   const [type, title, body, titleSi, bodySi] = TEMPLATES.find((x) => x[0] === 'PASS_SENT_BACK')!;
   await put('notification_templates', type, { title, body, titleSi, bodySi, emailEnabled: true });
+}], ['007_employee_workflows', async () => {
+  // Two ready-made choices. Nobody has them until someone chooses one for an employee.
+  for (const [name, kind] of READY_WORKFLOWS) if (!(await c.workflows.findOne({ name, choiceId: { $ne: null } }))) {
+    const _id = await nextId('workflows'), step = { name: STEP_NAMES[kind][0], nameSi: STEP_NAMES[kind][1], approverKind: kind, roleId: null, userId: null, fallbackRoleId: null, remindAfterHours: 4, escalateAfterHours: null, escalationRoleId: null };
+    await c.workflows.insertOne({ _id, name, passType: 'EMPLOYEE', departmentId: null, choiceId: _id, version: 1, isActive: true, createdBy: null, createdAt: new Date(), steps: [step] });
+  }
+  await fillFromRegistrations();
 }]];
+
+/** Accounts approved earlier: the phone and email people gave go to their employee record where it has none. */
+export async function fillFromRegistrations() {
+  for await (const l of c.audit_logs.find({ action: 'registration.approve' })) {
+    const r = l.after?.requestId && (await c.account_requests.findOne({ _id: l.after.requestId, status: 'APPROVED' }));
+    if (r) for (const k of ['phone', 'email']) if (r[k]) await c.employees.updateOne({ _id: l.after.employeeId, [k]: { $in: [null, ''] } }, { $set: { [k]: r[k] } });
+  }
+}
 
 export async function migrate(withReference = true, later: string[] = []) {
   const have = new Set((await database.listCollections({}, { nameOnly: true }).toArray()).map((x) => x.name));
@@ -158,6 +173,8 @@ export async function migrate(withReference = true, later: string[] = []) {
     else if (validator) await database.command({ collMod: name, validator });
     if (INDEXES[name]) await c[name].createIndexes(INDEXES[name]);
   }
+  // Replaced by the index with choiceId, which allows several workflows for chosen employees.
+  await c.workflows.dropIndex('passType_1_departmentId_1').catch((e) => { if (e.codeName !== 'IndexNotFound') throw e; });
   for (const f of FILES) if (!have.has(f)) await database.createCollection(f);
   await database.collection('files.files').createIndex({ filename: 1, uploadDate: 1 });
   await database.collection('files.files').createIndex({ 'metadata.scan': 1 });

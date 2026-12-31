@@ -64,6 +64,14 @@
   and the dashboard offer to continue. Unfinished copies are encrypted and deleted after 30 days.
 - Requests you make often can be saved as your own **templates**, up to 20.
 
+- **Workflow for one employee.** Choose it on the employee record or while approving a new account. It decides who approves
+  that person's employee gate passes. Administrators make these under Workflows; two are ready: executive only, manager only.
+- **Time outside.** A pass shows when the person really left, how long they have been out until now, and the total after they
+  return. It counts from the recorded exit, not the planned time. Also in the pass list, the live monitor, the gate screen
+  and the new report **Employee time outside**.
+- Approving a new account copies the phone number and email to the employee record where it has none. `npm run migrate`
+  does the same for accounts approved earlier, and is needed before this version is used.
+
 **Dashboard and reports**
 - **What to do next** on the dashboard lists late returns, requests sent back, drafts and other things only you can do.
 - Report filters can be saved under a name. New reports: **Approval turnaround** and **Incidents**.

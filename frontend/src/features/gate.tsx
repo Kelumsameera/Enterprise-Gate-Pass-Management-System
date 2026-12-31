@@ -5,13 +5,13 @@ import { distance, PASS_TYPES, type PassType } from '@shared/domain';
 import { Journey } from '@/components/action-form';
 import { Icon, type IconName } from '@/components/icons';
 import { Alert, Badge, Button, Checkbox, Empty, Facts, Input, LinkButton, Loaded, Modal, PageHead, Pager, Panel, PassTypeLabel, PhotoInput, Segments, Select, Table, Tabs, type Column } from '@/components/ui';
-import { useData } from '@/hooks/data';
+import { useData, useNow } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, jpeg, request, type ApiError } from '@/services/api';
-import { dateTime, timeOnly, typeName, words, type Tone } from '@/utils/format';
+import { dateTime, span, timeOnly, typeName, words, type Tone } from '@/utils/format';
 import { IncidentForm } from './incidents';
 import { local, mark, say, t } from '@/i18n';
-import { Direction, itemNote, passFacts } from './passes';
+import { awayFacts, Direction, itemNote, passFacts } from './passes';
 
 let audio: AudioContext | undefined;
 function beep(ok: boolean) {
@@ -192,7 +192,7 @@ function Scanner() {
 }
 
 function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (code: string) => void; onRescan: () => void; onClose: () => void; onDone: (m: string) => void }) {
-  const p = r.pass, entry = r.direction === 'IN', need = r.reading, m = p.meter;
+  const p = r.pass, entry = r.direction === 'IN', need = r.reading, m = p.meter, now = useNow();
   const [qty, setQty] = useState<Record<number, string>>({}), [damaged, setDamaged] = useState<number[]>([]);
   const [checked, setChecked] = useState(false), [badge, setBadge] = useState(''), [badgeBack, setBadgeBack] = useState(false), [note, setNote] = useState('');
   const [reading, setReading] = useState(''), [photo, setPhoto] = useState<File | null>(null);
@@ -247,7 +247,7 @@ function Movement({ r, onScan, onRescan, onClose, onDone }: { r: any; onScan: (c
       <div className="row" style={{ alignItems: 'start' }}>
         {r.photo ? <figure className="id-photo"><img className="photo" src={`/api/v1/attachments/${r.photo.id}`} alt={t('Photo of {title}', { title: p.title })} /><figcaption className={`small ${r.photo.verified ? '' : 'err'}`}>{r.photo.verified ? t('Checked by HR') : t('Own photo, not checked')}</figcaption></figure>
           : p.employee && <figure className="id-photo"><span className="photo none"><Icon name="user" size={30} /></span><figcaption className="small">{t('No photo. Check the company ID.')}</figcaption></figure>}
-        <div className="grow stack"><PassTypeLabel type={p.type} /><Facts items={[...passFacts(p), [t('Expected'), dateTime(p.startsAt)], [t('Return by'), dateTime(p.returnDueAt)]]} /></div></div>
+        <div className="grow stack"><PassTypeLabel type={p.type} /><Facts items={[...passFacts(p), [t('Expected'), dateTime(p.startsAt)], [t('Return by'), dateTime(p.returnDueAt)], ...awayFacts(p, now)]} /></div></div>
       {p.linked.length > 0 && <Alert tone="warn">{t('Goods on this vehicle have their own passes. Verify each one:')} {p.linked.map((x: any) => `${x.passNo} (${typeName(x.type)}, ${t(x.status === 'ISSUED' ? mark('Approved') : x.status === 'ACTIVE' || x.status === 'COMPLETED' ? mark('Already verified') : mark('Not approved'))})`).join('; ')}</Alert>}
       {need && <fieldset className="item"><legend>{t('Meter reading')}</legend>
         <div className="odo-input"><Input label={need.need === 'start' ? t('Start Meter Reading') : t('End Meter Reading')} hint={need.need === 'end' ? t('At the start: {start} km', { start: m.start }) : t('In kilometres, as shown on the odometer')} type="number" inputMode="decimal" min={low ?? 0} step="0.1" required value={reading} onChange={(e) => setReading(e.target.value)} /></div>
@@ -299,7 +299,7 @@ function ShiftSummary({ onClose }: { onClose: () => void }) {
 
 /** Everything that is on its way, at all gates the officer watches. Counts and the list come from the server, so nothing is missed past one page. */
 export function Monitor() {
-  const { can, user } = useSession();
+  const { can, user } = useSession(), now = useNow();
   const gates = useData<any[]>('/gates'), departments = useData<any[]>(can('gate.monitor', 'pass.view.all') ? '/departments' : null);
   const [gate, setGate] = useState(''), [department, setDepartment] = useState(''), [type, setType] = useState<PassType | ''>(''), [owner, setOwner] = useState(''), [way, setWay] = useState(''), [tab, setTab] = useState<'active' | 'recent'>('active'), [late, setLate] = useState(false);
   const [q, setQ] = useState(''), [find, setFind] = useState(''), [page, setPage] = useState(1);
@@ -323,7 +323,7 @@ export function Monitor() {
           {tab === 'active' && <Input label={t('Search')} icon="search" placeholder={t('Name, pass, employee or vehicle number')} maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} />}
           {tab === 'active' && <Checkbox label={t('Only overdue')} checked={late} onChange={(e) => { setLate(e.target.checked); setPage(1); }} />}</div>
         {tab === 'recent' ? <Table caption={t('Recent movements')} rows={(m.data.recent as any[]).filter((r) => (!type || r.type === type) && (!way || r.direction === way))} columns={[{ label: t('Time'), render: (r) => dateTime(r.occurredAt) }, { label: t('Movement'), render: (r) => <Direction d={r.direction} /> }, { label: t('For'), render: (r) => r.title }, pass, { label: t('Gate'), render: (r) => r.gateName }, { label: t('Officer'), render: (r) => r.officerName }]} />
-          : <><Table caption={t('In progress')} busy={m.loading} empty={t('None right now.')} rows={m.data.active} columns={[{ label: t('For'), render: (r) => <div>{r.title}<div className="muted small">{[r.employeeNo, r.company, r.ownership && words(r.ownership), r.badgeNo && t('Badge {badgeNo}', { badgeNo: r.badgeNo })].filter(Boolean).join(', ')}</div></div> }, pass, { label: t('Department'), render: (r) => r.departmentName }, { label: t('Since'), render: (r) => `${dateTime(r.since)}, ${r.gateName}` },
+          : <><Table caption={t('In progress')} busy={m.loading} empty={t('None right now.')} rows={m.data.active} columns={[{ label: t('For'), render: (r) => <div>{r.title}<div className="muted small">{[r.employeeNo, r.company, r.ownership && words(r.ownership), r.badgeNo && t('Badge {badgeNo}', { badgeNo: r.badgeNo })].filter(Boolean).join(', ')}</div></div> }, pass, { label: t('Department'), render: (r) => r.departmentName }, { label: t('Since'), render: (r) => <div>{dateTime(r.since)}, {r.gateName}<div className="small num"><strong>{span(Math.max(0, Math.floor((now - Date.parse(r.since)) / 60_000)))}</strong> {r.firstDirection === 'IN' ? t('Inside') : t('Outside')}</div></div> },
             { label: t('Due'), render: (r) => <div className="row">{dateTime(r.returnDueAt)}{r.overdue && <Badge tone="bad">{t('Overdue')}</Badge>}{r.awaitsCompletion && <Badge tone="warn">{t('Journey not completed')}</Badge>}</div> }]} />
             <Pager meta={m.data.meta} onPage={setPage} /></>}
       </Panel></div>}</Loaded></>;

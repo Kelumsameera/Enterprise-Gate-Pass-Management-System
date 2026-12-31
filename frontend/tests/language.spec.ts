@@ -31,7 +31,7 @@ async function choose(page: Page, name: string) {
 }
 /** Everything a person can read or hear on the page that is still English. Names, codes and formats are data. */
 const english = (page: Page) => page.evaluate(() => {
-  const data = /^([A-Z]{2,3}-2026-|WP |ABC Eng|Courier|Visitor [a-z]|Mould repair|Guard(ed)? note|(Machine Operator|Storekeeper|HR Officer|(Plant|Production) (Manager|Executive)|Operations Executive|General Manager)$|(Chrome|Microsoft Edge|Firefox|Safari), |English|EN|::ffff|[\d\s.,:/()%&–-]*(Dev |Flexicare|System Administrator|Excel|PDF|CSV|QR|MFA|API|KB|MB|ms|pcs|JPEG|PNG|GP-|E1\d{3}|https?:|Mozilla|HeadlessChrome))|^(admin|hr|gm|manager|executive|security|employee)2?$|^(MAIN|STORES|EXIT|MGMT|PROD|WH|HR|SEC)$|^[a-z_]+(\.[a-z_]+)+$|^[\w.]+@/;
+  const data = /^([A-Z]{2,3}-\d{4}-|WP |ABC Eng|Courier|Visitor [a-z]|Mould repair|Guard(ed)? note|(Machine Operator|Storekeeper|HR Officer|(Plant|Production) (Manager|Executive)|Operations Executive|General Manager)$|(Chrome|Microsoft Edge|Firefox|Safari), |English|EN|::ffff|[\d\s.,:/()%&–-]*(Dev |Flexicare|System Administrator|Excel|PDF|CSV|QR|MFA|API|KB|MB|ms|pcs|JPEG|PNG|GP-|E1\d{3}|https?:|Mozilla|HeadlessChrome))|^(admin|hr|gm|manager|executive|security|employee)2?$|^(MAIN|STORES|EXIT|MGMT|PROD|WH|HR|SEC)$|^[a-z_]+(\.[a-z_]+)+$|^[\w.]+@/;
   const found = new Set<string>(), add = (s: string | null) => { const v = s?.trim().replace(/\s+/g, ' '); if (v && /[A-Za-z]{3}/.test(v) && !/[඀-෿]/.test(v) && !data.test(v)) found.add(v.slice(0, 80)); };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement!.closest('script, style, pre, code, [lang=en]')) add(n.textContent);

@@ -9,6 +9,7 @@ import { readTable } from '../services/spreadsheet.ts';
 import { syncEmployees } from '../integrations/employee-directory.ts';
 import { revokeSessions } from './auth.ts';
 import { assertOutranks } from './users.ts';
+import { chosenWorkflow } from '../workflows/approvals.ts';
 import { forbidden, invalid, notFound } from '../utils/errors.ts';
 import { and, contains, join, list, mustExist } from '../utils/query.ts';
 
@@ -50,6 +51,7 @@ const employeeBody = z.object({
   email: optionalText(200), phone: optionalText(40),
   joinedOn: z.iso.date().nullish().or(z.literal('').transform(() => null)),
   supervisors,
+  workflowId: id.nullish(),
 });
 async function approvers(t: Tx, s: z.infer<typeof supervisors>, employeeId?: number) {
   if (employeeId && (s.EXECUTIVE === employeeId || s.MANAGER === employeeId)) throw invalid('An employee cannot be their own approver.');
@@ -58,7 +60,7 @@ async function approvers(t: Tx, s: z.infer<typeof supervisors>, employeeId?: num
 }
 async function employeeData(t: Tx, b: z.infer<typeof employeeBody>, employeeId?: number) {
   await mustExist(t, { departments: [b.departmentId] });
-  return { ...b, noKey: b.employeeNo.toUpperCase(), joinedOn: b.joinedOn ?? null, supervisors: await approvers(t, b.supervisors, employeeId), updatedAt: new Date() };
+  return { ...b, noKey: b.employeeNo.toUpperCase(), joinedOn: b.joinedOn ?? null, supervisors: await approvers(t, b.supervisors, employeeId), workflowId: await chosenWorkflow(t, b.workflowId), updatedAt: new Date() };
 }
 route('POST /employees', {
   summary: 'Create an employee', perm: 'employee.manage', body: employeeBody,

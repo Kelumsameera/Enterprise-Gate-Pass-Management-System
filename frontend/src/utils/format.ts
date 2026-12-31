@@ -8,6 +8,9 @@ export const dateTime = (v?: string | null) => (v ? dt.format(new Date(v)).repla
 export const timeOnly = (v?: string | null) => (v ? hm.format(new Date(v)) : '');
 export const localDate = (d = new Date()) => ymd.format(d);
 
+/** A number of minutes as people say it. Only for rendering. */
+export const span = (m: number) => (m >= 60 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{m} min', { m }));
+
 /** Form values are factory local time (Asia/Colombo is UTC+05:30 all year), whatever the device's own time zone. */
 export const toInput = (v?: string | Date | null) => (v ? new Date(new Date(v).getTime() + 330 * 60_000).toISOString().slice(0, 16) : '');
 export const fromInput = (v: string) => (v ? new Date(v + ':00+05:30').toISOString() : null);

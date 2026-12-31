@@ -2,18 +2,40 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { ALL_TYPES, distance, PASS_STATUSES } from '@shared/domain';
+import { ALL_TYPES, distance, PASS_STATUSES, timeAway } from '@shared/domain';
 import { ITEM_FIELDS } from '@shared/fields';
 import { ActionForm, Journey, type Action } from '@/components/action-form';
 import { Icon } from '@/components/icons';
 import { Alert, Button, Checkbox, Confirm, DateInput, EmployeePicker, Facts, Input, LinkButton, Loaded, PageHead, Pager, Panel, PassTypeLabel, Select, StatusBadge, Table, type Column } from '@/components/ui';
-import { useData } from '@/hooks/data';
+import { useData, useNow } from '@/hooks/data';
 import { useSession } from '@/providers/session';
 import { api, download, qs } from '@/services/api';
-import { dateTime, STATUS, toInput, typeName } from '@/utils/format';
+import { dateTime, span, STATUS, toInput, typeName } from '@/utils/format';
 import { local, say, t } from '@/i18n';
 import { ApprovalRoute, Decide, EarlierPasses, Steps } from './approvals';
 import { useCreatable } from './pass-form';
+
+/** When someone really left and how long they were away. Planned times are not used for it. */
+export function awayFacts(p: any, now: number): (readonly [string, any])[] {
+  const a = timeAway(p, now), visit = p.firstDirection === 'IN';
+  if (!a) return [];
+  return [
+    [visit ? t('Arrived at') : t('Left at'), <>{dateTime(a.leftAt)}{a.leftLate > 0 && <span className="muted small"> {t('{time} later than planned', { time: span(a.leftLate) })}</span>}</>],
+    [visit ? t('Went out at') : t('Came back at'), dateTime(a.backAt)],
+    [visit ? t('Time inside') : t('Time outside'), a.minutes !== null && <><strong>{span(a.minutes)}</strong>{a.running && <span className="muted small"> {t('until now')}</span>}</>],
+    [t('Approved time'), a.planned !== null && span(a.planned)],
+    [t('Over the approved time'), a.planned !== null && a.minutes !== null && a.minutes > a.planned && <span className="err">{span(a.minutes - a.planned)}</span>],
+    [t('Later than the return time'), a.backLate > 0 && <span className="err">{span(a.backLate)}</span>],
+  ].filter(([, v]) => v) as [string, any][];
+}
+function Away({ p }: { p: any }) {
+  const a = timeAway(p, useNow());
+  return a && <div className="num">{dateTime(a.leftAt)}{a.minutes !== null && <div className="muted small">{span(a.minutes)} {a.running && t('until now')}</div>}</div>;
+}
+function AwayPanel({ p }: { p: any }) {
+  const facts = awayFacts(p, useNow());
+  return facts.length > 0 && <Panel title={p.firstDirection === 'IN' ? t('Time inside') : t('Time outside')}><div className="body"><Facts items={facts} /></div></Panel>;
+}
 
 export function PassTable({ rows, busy, short, sort, onSort }: { rows: any[]; busy?: boolean; short?: boolean; sort?: string; onSort?: (s: string) => void }) {
   const columns: Column<any>[] = [
@@ -22,6 +44,7 @@ export function PassTable({ rows, busy, short, sort, onSort }: { rows: any[]; bu
     { label: t('For'), render: (r) => <div>{r.title}{!short && <div className="muted small">{r.departmentName}</div>}</div> },
     ...(short ? [] : [{ label: t('Reason'), render: (r: any) => r.reasonName }, { label: t('Gate'), render: (r: any) => r.gateName ?? t('Any gate') }, { label: t('Requested by'), render: (r: any) => r.requesterName }]),
     { label: t('Expected'), sort: 'starts', render: (r) => <span className="num">{dateTime(r.startsAt)}</span> },
+    ...(short ? [] : [{ label: t('Actual time'), render: (r: any) => <Away p={r} /> }]),
     { label: t('Status'), render: (r) => <StatusBadge type={r.type} status={r.status} overdue={r.overdue} /> },
   ];
   const [key, dir] = sort === 'starts' ? ['starts', 'asc'] as const : ['id', sort === 'oldest' ? 'asc' : 'desc'] as const;
@@ -115,6 +138,7 @@ export function PassView({ id }: { id: string }) {
           <span className="small">{t('Show at the gate')}</span>
           <div className="row" style={{ justifyContent: 'center' }}><Button onClick={() => download(`/passes/${id}/pdf`).catch((e) => toast(e.message, 'bad'))}>{t('Download PDF')}</Button><Button variant="plain" onClick={() => setAsk('rotate')}>{t('Replace code')}</Button></div></div>}
       </section>
+      <AwayPanel p={p} />
       {(m || (p.type === 'VEHICLE' && !p.oldMileage)) && <Panel title={t('Journey')}><div className="body stack">{m ? <Journey start={m.start} end={m.end} distance={m.distance} from={who(m.startBy, m.startAt)} to={who(m.endBy, m.endAt)} /> : <p className="muted">{t('The start reading is taken when the vehicle leaves.')}</p>}
         {m?.reset && <p className="small">{t('Odometer replaced: {before} km before, {after} km after. {reason}', m.reset)}</p>}
         {m?.corrections.map((x: any, i: number) => <p key={i} className="small">{t('Corrected from {from} to {to} km by {by}: {reason}', x)}</p>)}</div></Panel>}

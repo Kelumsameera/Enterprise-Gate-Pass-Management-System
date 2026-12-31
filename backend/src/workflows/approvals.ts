@@ -2,7 +2,7 @@
 import type { ApprovalItem } from '../../../shared/api.ts';
 import { z } from 'zod';
 import { ALL_TYPES, APPROVAL_TYPES, PASS_TYPES, PENDING_STATUSES, type PassType } from '../../../shared/domain.ts';
-import { c, db, nextId, row, tx } from '../database/db.ts';
+import { c, db, nextId, row, tx, type Tx } from '../database/db.ts';
 import { Page } from '../middleware/page.ts';
 import { can, pageQuery, route } from '../middleware/route.ts';
 import type { User } from '../middleware/session.ts';
@@ -10,7 +10,7 @@ import { idName, usersWith } from '../services/access.ts';
 import { audit } from '../services/audit.ts';
 import { emit } from '../services/events.ts';
 import { getSettings } from '../services/settings.ts';
-import { conflict, forbidden, notFound } from '../utils/errors.ts';
+import { conflict, forbidden, invalid, notFound } from '../utils/errors.ts';
 import { localName } from '../utils/language.ts';
 import { and, contains, join, mustExist } from '../utils/query.ts';
 import { activateStep, eventInfo, holders, issueToken, lockPass, roundOf, setStatus } from './lifecycle.ts';
@@ -139,17 +139,30 @@ route('GET /workflows/approvers', {
   summary: 'Users who may be named in a workflow step', perm: 'workflow.manage',
   handler: async () => (await usersWith(db, 'approval.decide')).map(idName),
 });
+route('GET /workflows/choices', {
+  summary: 'Workflows that can be chosen for one employee', perm: ['employee.manage', 'workflow.manage'],
+  handler: async () => (await c.workflows.aggregate([{ $match: { isActive: true, choiceId: { $ne: null } } }, { $sort: { name: 1, _id: 1 } }, { $project: { _id: '$choiceId', name: 1, steps: { $map: { input: '$steps', as: 's', in: localName('$s.name') } } } }]).toArray()).map(row),
+});
+/** An employee may only be given a workflow that exists now. */
+export async function chosenWorkflow(t: Tx, choiceId: number | null | undefined) {
+  if (!choiceId) return null;
+  if (!(await c.workflows.findOne({ isActive: true, choiceId }, t.o))) throw invalid('Choose a workflow from the list.', [{ field: 'workflowId', message: 'Choose a workflow from the list.' }]);
+  return choiceId;
+}
 const optId = z.number().int().positive().nullish();
 const nameSi = z.string().trim().max(80).nullish().transform((v) => v || null);
 const hours = z.number().int().min(1).max(720).nullish();
 const workflowBody = z.object({
   name: z.string().trim().min(1).max(80), passType: z.enum(APPROVAL_TYPES as [PassType], { error: 'This type of record is never approved.' }), departmentId: optId,
+  /** forEmployees makes a new workflow for chosen employees; choiceId names an existing one and stays the same in every version. */
+  forEmployees: z.boolean().default(false), choiceId: optId,
   steps: z.array(z.object({ name: z.string().trim().min(1).max(80), nameSi, approverKind: z.enum(['EXECUTIVE', 'MANAGER', 'HOST', 'ROLE', 'USER']), roleId: optId, userId: optId,
     fallbackRoleId: optId, remindAfterHours: hours, escalateAfterHours: hours, escalationRoleId: optId })
     .refine((s) => s.approverKind !== 'ROLE' || s.roleId, { path: ['roleId'], message: 'Choose a role' })
     .refine((s) => s.approverKind !== 'USER' || s.userId, { path: ['userId'], message: 'Choose a user' })
     .refine((s) => !s.escalateAfterHours || s.escalationRoleId, { path: ['escalationRoleId'], message: 'Choose who to escalate to' })).min(1, 'Add at least one approval step').max(6),
-}).refine((w) => w.passType === 'VISITOR' || w.steps.every((s) => s.approverKind !== 'HOST'), { path: ['steps'], message: 'Host approval is only for visitor passes' });
+}).refine((w) => w.passType === 'VISITOR' || w.steps.every((s) => s.approverKind !== 'HOST'), { path: ['steps'], message: 'Host approval is only for visitor passes' })
+  .refine((w) => !(w.forEmployees || w.choiceId) || (w.passType === 'EMPLOYEE' && !w.departmentId), { path: ['passType'], message: 'A workflow for chosen employees is only for employee gate passes' });
 
 route('POST /workflows', {
   summary: 'Save a workflow as a new version. Submitted requests keep the version they started with.', perm: 'workflow.manage', body: workflowBody,
@@ -157,20 +170,24 @@ route('POST /workflows', {
     const departmentId = b.departmentId ?? null, all = (k: 'roleId' | 'userId' | 'fallbackRoleId' | 'escalationRoleId') => b.steps.map((s) => s[k]);
     await mustExist(t, { departments: [departmentId] });
     await mustExist(t, { users: all('userId'), roles: [...all('roleId'), ...all('fallbackRoleId'), ...all('escalationRoleId')] });
-    const old = await c.workflows.findOneAndUpdate({ isActive: true, passType: b.passType, departmentId }, { $set: { isActive: false } }, t.o);
+    const _id = await nextId('workflows'), choiceId = b.choiceId ?? (b.forEmployees ? _id : null);
+    const old = await c.workflows.findOneAndUpdate({ isActive: true, passType: b.passType, departmentId, choiceId }, { $set: { isActive: false } }, t.o);
+    if (b.choiceId && !old) throw notFound('Approval workflow');
     const steps = b.steps.map((s) => ({ name: s.name, nameSi: s.nameSi, approverKind: s.approverKind, roleId: s.approverKind === 'ROLE' ? s.roleId : null, userId: s.approverKind === 'USER' ? s.userId : null,
       fallbackRoleId: s.fallbackRoleId ?? null, remindAfterHours: s.remindAfterHours ?? null, escalateAfterHours: s.escalateAfterHours ?? null, escalationRoleId: s.escalationRoleId ?? null }));
-    const w = { _id: await nextId('workflows'), name: b.name, passType: b.passType, departmentId, version: (old?.version ?? 0) + 1, isActive: true, createdBy: ctx.user.id, createdAt: new Date(), steps };
+    const w = { _id, name: b.name, passType: b.passType, departmentId, choiceId, version: (old?.version ?? 0) + 1, isActive: true, createdBy: ctx.user.id, createdAt: new Date(), steps };
     await c.workflows.insertOne(w, t.o);
     await audit(t, ctx, 'workflow.save', 'workflow', w._id, b, old && { id: old._id, version: old.version });
     return { id: w._id, version: w.version };
   }),
 });
 route('DELETE /workflows/:id', {
-  summary: 'Remove a department-specific workflow; the default applies again', perm: 'workflow.manage',
+  summary: 'Remove a workflow of a department or of chosen employees; the default applies again', perm: 'workflow.manage',
   handler: async ({ id, ...ctx }) => tx(async (t) => {
-    if (!(await c.workflows.updateOne({ _id: id(), isActive: true, departmentId: { $ne: null } }, { $set: { isActive: false } }, t.o)).matchedCount) throw conflict('Default workflows cannot be removed, only edited.');
-    await audit(t, ctx, 'workflow.remove', 'workflow', id());
+    const old = await c.workflows.findOneAndUpdate({ _id: id(), isActive: true, $or: [{ departmentId: { $ne: null } }, { choiceId: { $ne: null } }] }, { $set: { isActive: false } }, t.o);
+    if (!old) throw conflict('Default workflows cannot be removed, only edited.');
+    const freed = old.choiceId ? (await c.employees.updateMany({ workflowId: old.choiceId }, { $set: { workflowId: null, updatedAt: new Date() } }, t.o)).modifiedCount : 0;
+    await audit(t, ctx, 'workflow.remove', 'workflow', id(), old.choiceId ? { employees: freed } : null);
   }),
 });
 

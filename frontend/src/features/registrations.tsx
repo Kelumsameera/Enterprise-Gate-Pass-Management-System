@@ -7,17 +7,20 @@ import { useData, useForm } from '@/hooks/data';
 import { say, t } from '@/i18n';
 import { useSession } from '@/providers/session';
 import { api, qs } from '@/services/api';
-import { dateTime } from '@/utils/format';
+import { dateTime, num } from '@/utils/format';
+import { WorkflowSelect } from './workflows';
 
 function Approve({ r, onClose, onSaved }: { r: any; onClose: () => void; onSaved: () => void }) {
   const { can } = useSession(), roles = useData<any[]>(can('user.manage') ? '/roles' : null);
-  const f = useForm<Record<string, any>>({ employeeId: r.hasAccount ? null : r.employeeId, username: r.employeeNo, roleIds: null });
+  const f = useForm<Record<string, any>>({ employeeId: r.hasAccount ? null : r.employeeId, username: r.employeeNo, roleIds: null, workflowId: '' });
   const basic = roles.data?.find((x) => x.key === 'EMPLOYEE')?.id, chosen: number[] = f.values.roleIds ?? (basic ? [basic] : []);
-  return <Modal title={t('Approve {name}', { name: r.fullName })} onClose={onClose}><form className="stack" onSubmit={f.submit(async (v) => { await api.post(`/registrations/${r.id}/approve`, { ...v, employeeId: v.employeeId ?? 0, roleIds: chosen }); onSaved(); })}>
-    <Facts items={[[t('Request number'), <strong key="n" className="num">{r.reference}</strong>], [t('Phone'), r.phone], [t('Company record'), r.recordName && [r.recordName, r.departmentName].filter(Boolean).join(', ')]]} />
+  return <Modal title={t('Approve {name}', { name: r.fullName })} onClose={onClose}><form className="stack" onSubmit={f.submit(async (v) => { await api.post(`/registrations/${r.id}/approve`, { ...v, employeeId: v.employeeId ?? 0, roleIds: chosen, workflowId: num(v.workflowId) }); onSaved(); })}>
+    <Facts items={[[t('Request number'), <strong key="n" className="num">{r.reference}</strong>], [t('Full name'), r.fullName], [t('Employee number'), r.employeeNo], [t('Phone'), r.phone], [t('Email'), r.email], [t('Company record'), r.recordName && [r.recordName, r.departmentName].filter(Boolean).join(', ')]]} />
     <Alert tone="info">{t('Make sure it is really this person: ask them for the request number.')}</Alert>
     {r.hasAccount ? <Alert tone="warn">{t('This employee already has an account.')}</Alert> : !r.recordName && <Alert tone="warn">{t('No employee has this number. Add the employee first, or choose the right record.')}</Alert>}
     <EmployeePicker label={t('Employee record')} required value={f.values.employeeId} error={f.errors.employeeId} onChange={(employeeId) => f.set({ employeeId })} />
+    <p className="muted small">{t('The phone number and email are added to the employee record if it has none.')}</p>
+    {can('employee.manage') && <WorkflowSelect empty={t('As on the employee record')} {...f.bind('workflowId')} />}
     <Input label={t('Username')} required autoComplete="off" {...f.bind('username')} />
     {roles.data && <MultiCheck label={t('Roles')} options={roles.data.map((x) => [x.id, t(x.name)])} value={chosen} onChange={(roleIds) => f.set({ roleIds })} />}
     <Alert>{f.message}</Alert><FormActions busy={f.busy} onCancel={onClose} label={t('Approve')} /></form></Modal>;
