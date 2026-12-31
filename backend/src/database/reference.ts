@@ -79,3 +79,5 @@ export const SETTINGS: Record<string, unknown> = {
   'language.default': 'en', 'language.report': 'user', 'language.terms': '',
 };
 export const RETENTION = ['visitor_details', 'attachments', ...ALL_TYPES.map((t) => `movements_${t.toLowerCase()}`), 'passes', 'notifications', 'sessions', 'audit_logs'];
+/** Workflows ready to be chosen for single employees: name and who decides. They do nothing until someone chooses one. */
+export const READY_WORKFLOWS = [['Executive approval only', 'EXECUTIVE'], ['Manager approval only', 'MANAGER']] as const;

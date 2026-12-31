@@ -3,11 +3,11 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Confirm, Facts, Input, LinkButton, Loaded, Modal, PageHead, Pager, Panel, PassTypeLabel, Segments, Select, StatusBadge, Table, Tabs } from '@/components/ui';
 import type { ApprovalItem, ApprovalRoute, Json } from '@shared/api';
-import { useData } from '@/hooks/data';
+import { useData, useNow } from '@/hooks/data';
 import { useSession } from '@/providers/session';
-import { api, qs, serverNow } from '@/services/api';
+import { api, qs } from '@/services/api';
 import { mark, say, t } from '@/i18n';
-import { dateTime, typeName, words } from '@/utils/format';
+import { dateTime, span, typeName, words } from '@/utils/format';
 import { itemNote, passFacts } from './passes';
 
 /** What the same person asked for before, so it can be weighed before a decision. */
@@ -18,19 +18,18 @@ export function EarlierPasses({ passId, links }: { passId: number | string; link
     <ul className="list">{x.passes.map((p: any) => <li key={p.id}><div className="grow wrap">
       <div>{links && p.canOpen ? <Link className="no" href={`/passes/${p.id}`}>{p.passNo}</Link> : <span className="no">{p.passNo}</span>} <span className="muted small">{typeName(p.type)}</span></div>
       <div className="small">{p.reasonName}</div>
-      <div className="muted small num">{p.wentAt ? <>{dateTime(p.wentAt)}{p.backAt && ` – ${dateTime(p.backAt)}`}</> : t('Planned {at}', { at: dateTime(p.startsAt) })}</div></div>
+      <div className="muted small num">{p.wentAt ? <>{dateTime(p.wentAt)}{p.backAt && ` – ${dateTime(p.backAt)} (${span(Math.floor((Date.parse(p.backAt) - Date.parse(p.wentAt)) / 60_000))})`}</> : t('Planned {at}', { at: dateTime(p.startsAt) })}</div></div>
       <div className="stack" style={{ gap: 4, justifyItems: 'end' }}><StatusBadge type={p.type} status={p.status} overdue={p.overdue} />{p.late && <Badge tone="warn">{t('Came back late')}</Badge>}</div></li>)}</ul>
     {links && x.employeeId && x.total > x.passes.length && <div className="note"><Link href={`/passes?employeeId=${x.employeeId}`}>{t('See all')}</Link></div>}</> : <p className="muted small earlier-sum">{t('No earlier passes.')}</p>)}</Loaded>;
 }
 
 /** How long is left to decide, or how late the decision is. The time is the one the server counts with. */
 function Due({ at }: { at: string | null }) {
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => { const timer = setInterval(() => setNow(serverNow()), 30_000); return () => clearInterval(timer); }, []);
+  const now = useNow();
   if (!at) return <span className="muted">{t('No limit')}</span>;
   const left = Math.round((new Date(at).getTime() - now) / 60_000), m = Math.abs(left), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
-  const span = d ? t('{d} d {h} h', { d, h }) : h ? t('{h} h {m} min', { h, m: m % 60 }) : t('{m} min', { m });
-  return <div><Badge tone={left < 0 ? 'bad' : left < 60 ? 'warn' : ''}>{left < 0 ? t('Late by {span}', { span }) : t('{span} left', { span })}</Badge><div className="muted small num">{dateTime(at)}</div></div>;
+  const time = d ? t('{d} d {h} h', { d, h }) : h ? t('{h} h {m} min', { h, m: m % 60 }) : t('{m} min', { m });
+  return <div><Badge tone={left < 0 ? 'bad' : left < 60 ? 'warn' : ''}>{left < 0 ? t('Late by {span}', { span: time }) : t('{span} left', { span: time })}</Badge><div className="muted small num">{dateTime(at)}</div></div>;
 }
 
 type Decision = 'APPROVE' | 'SEND_BACK' | 'REJECT';

@@ -6,6 +6,7 @@ import { useSession } from '@/providers/session';
 import { api, download, qs, request, type ApiError } from '@/services/api';
 import { local, mark, say, t } from '@/i18n';
 import { num, words } from '@/utils/format';
+import { WorkflowSelect } from './workflows';
 
 const supervisorFields = (f: ReturnType<typeof useForm<Record<string, any>>>, hint: string) => (['EXECUTIVE', 'MANAGER'] as const).map((level) => (
   <EmployeePicker key={level} label={t(level === 'EXECUTIVE' ? mark('Executive approver') : mark('Manager approver'))} hint={hint} value={f.values.supervisors[level]} onChange={(id) => f.set({ supervisors: { ...f.values.supervisors, [level]: id } })} />));
@@ -15,9 +16,9 @@ const supervisorIds = (s: any) => ({ EXECUTIVE: s?.EXECUTIVE?.id ?? null, MANAGE
 function EmployeeForm({ e, onClose, onSaved }: { e: any; onClose: () => void; onSaved: () => void }) {
   const departments = useData<any[]>('/departments');
   const [photo, setPhoto] = useState<File | null>(null);
-  const f = useForm<Record<string, any>>({ employeeNo: '', fullName: '', departmentId: '', designation: '', email: '', phone: '', joinedOn: '', ...e, supervisors: supervisorIds(e.supervisors) });
+  const f = useForm<Record<string, any>>({ employeeNo: '', fullName: '', departmentId: '', designation: '', email: '', phone: '', joinedOn: '', workflowId: '', ...e, supervisors: supervisorIds(e.supervisors) });
   return <Modal title={e.id ? t('Edit employee') : t('Add employee')} onClose={onClose}><form className="grid2" onSubmit={f.submit(async (v) => {
-    const body = { ...v, departmentId: num(v.departmentId) };
+    const body = { ...v, departmentId: num(v.departmentId), workflowId: num(v.workflowId) };
     const id = e.id ?? (await api.post('/employees', body)).id;
     if (e.id) await api.put(`/employees/${id}`, body);
     if (photo) await request('PUT', `/employees/${id}/photo`, photo);
@@ -28,6 +29,7 @@ function EmployeeForm({ e, onClose, onSaved }: { e: any; onClose: () => void; on
     <Input label={t('Email')} type="email" required={false} {...f.bind('email')} /><Input label={t('Phone')} required={false} {...f.bind('phone')} /><DateInput kind="date" label={t('Joining date')} {...f.bind('joinedOn')} />
     <Input label={t('Photo')} hint={t('PNG or JPEG, shown at gate verification')} type="file" accept=".png,.jpg,.jpeg" onChange={(x) => setPhoto(x.target.files?.[0] ?? null)} />
     {supervisorFields(f, t('Leave empty to use the department approver'))}
+    <div className="full"><WorkflowSelect empty={t('Department default')} hint={t('Who approves the gate passes of this employee. Requests already submitted keep their steps.')} {...f.bind('workflowId')} /></div>
     <div className="full"><Alert>{f.message}</Alert></div><FormActions busy={f.busy} onCancel={onClose} />
   </form></Modal>;
 }

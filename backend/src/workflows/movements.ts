@@ -101,10 +101,10 @@ route('POST /gate/verify', {
       p.employee && identityPhoto(p.employee.employeeId),
       c.gate_verifications.insertOne(v),
       audit(db, { user, requestId, ip }, 'gate.verified', 'gate_pass', p._id, { method, verificationMethod, gateId: gate._id, direction: next.direction })]);
-    const { passNo, type, status, title, purpose, reasonName, departmentName, startsAt, returnDueAt, employee, visitor, facts, items, overdue, meter, linked, vehicleNo } = full;
+    const { passNo, type, status, title, purpose, reasonName, departmentName, startsAt, returnDueAt, employee, visitor, facts, items, overdue, meter, linked, vehicleNo, returnRequired, firstDirection, movementCount, firstMovementAt, lastMovementAt } = full;
     const need = readingFor(p as Pass, next.direction);
     return { ok: true, verificationId: v._id, expiresAt: v.expiresAt, serverTime: new Date(), seconds: VERIFY_SECONDS, method, verificationMethod, direction: next.direction, isReturn: next.sequenceNo > 1, outsideHours: !gate.open, photo, reading: need && { need, start: meter?.start ?? null, reset: meter?.reset ?? null, photoRequired: getSettings()['vehicle.require_meter_photo'] },
-      pass: { id: p._id, passNo, type, status, title, purpose, reasonName, departmentName, startsAt, returnDueAt, employee, visitor, vehicleNo, facts, items, overdue, meter, linked } };
+      pass: { id: p._id, passNo, type, status, title, purpose, reasonName, departmentName, startsAt, returnDueAt, employee, visitor, vehicleNo, facts, items, overdue, meter, linked, returnRequired, firstDirection, movementCount, firstMovementAt, lastMovementAt } };
   },
 });
 /** The photo HR took identifies a person. A photo people set themselves does not, so it is labelled. */

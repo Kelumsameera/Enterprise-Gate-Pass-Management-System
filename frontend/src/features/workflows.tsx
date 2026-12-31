@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { APPROVAL_TYPES, PASS_TYPES } from '@shared/domain';
 import { Alert, Badge, Button, Checkbox, Confirm, FormActions, Input, Loaded, Modal, PageHead, Panel, PassTypeLabel, Select, Table, Tabs } from '@/components/ui';
 import { useData, useForm } from '@/hooks/data';
@@ -16,18 +16,25 @@ function Preview({ steps, who }: { steps: any[]; who?: (s: any) => string }) {
   return <ol className="path"><li>{t('Request')}</li>{steps.map((s, i) => <li key={i} className="step">{local(s) || t('Step {v}', { v: i + 1 })}{who && <small>{who(s)}</small>}</li>)}<li className="end">{t('Pass issued')}</li></ol>;
 }
 
+/** Chooses the workflow for one employee's gate passes. */
+export function WorkflowSelect(p: Omit<ComponentProps<typeof Select>, 'label' | 'options'>) {
+  const d = useData<any[]>('/workflows/choices');
+  return <Select label={t('Approval workflow')} options={(d.data ?? []).map((w) => [w.id, `${t(w.name)} (${w.steps.join(', ')})`])} {...p} />;
+}
+
 function WorkflowForm({ w, onClose, onSaved }: { w: any; onClose: () => void; onSaved: () => void }) {
   const roles = useData<any[]>('/roles'), users = useData<any[]>('/workflows/approvers'), departments = useData<any[]>('/departments');
   const f = useForm<Record<string, any>>({ name: '', passType: 'EMPLOYEE', departmentId: '', steps: [blank], ...w });
   const steps: any[] = f.values.steps, roleOptions = (roles.data ?? []).map((r) => [r.id, t(r.name)] as const);
   const who = (s: any) => s.approverKind === 'ROLE' ? roleOptions.find(([k]) => k === Number(s.roleId))?.[1] ?? t('Choose a role') : s.approverKind === 'USER' ? users.data?.find((u) => u.id === Number(s.userId))?.displayName ?? t('Choose a person') : t(KINDS.find(([k]) => k === s.approverKind)![1]);
   const set = (i: number, patch: object) => f.set({ steps: steps.map((s, j) => (i === j ? { ...s, ...patch } : s)) });
-  return <Modal wide title={w.id ? t('Edit workflow') : t('Add department workflow')} onClose={onClose}><form className="stack" onSubmit={f.submit(async (v) => {
+  return <Modal wide title={w.id ? t('Edit workflow') : w.forEmployees ? t('Add workflow for chosen employees') : t('Add department workflow')} onClose={onClose}><form className="stack" onSubmit={f.submit(async (v) => {
     const n = (s: any) => Object.fromEntries(Object.entries(s).map(([k, x]) => [k, k === 'name' || k === 'nameSi' || k === 'approverKind' ? x : num(x)]));
     await api.post('/workflows', { ...v, departmentId: num(v.departmentId), steps: steps.map(n) }); onSaved();
   })}>
     <Alert tone="info">{t('Saving creates a new version. Requests already submitted keep the steps they started with.')}</Alert>
-    <div className="grid2"><Input label={t('Name')} required {...f.bind('name')} />{!w.id && <><Select label={t('Pass type')} options={APPROVAL_TYPES.map((k) => [k, typeName(k)])} {...f.bind('passType')} /><Select label={t('Department')} required empty={t('Choose')} options={(departments.data ?? []).map((d) => [d.id, local(d)])} {...f.bind('departmentId')} /></>}</div>
+    {(w.forEmployees || w.choiceId) && <p>{t('It applies to the gate passes of employees who have it on their employee record.')}</p>}
+    <div className="grid2"><Input label={t('Name')} required {...f.bind('name')} />{!w.id && !w.forEmployees && <><Select label={t('Pass type')} options={APPROVAL_TYPES.map((k) => [k, typeName(k)])} {...f.bind('passType')} /><Select label={t('Department')} required empty={t('Choose')} options={(departments.data ?? []).map((d) => [d.id, local(d)])} {...f.bind('departmentId')} /></>}</div>
     {steps.map((s, i) => { const bind = (k: string) => ({ value: s[k] ?? '', error: f.errors[`steps.${i}.${k}`], onChange: (e: any) => set(i, { [k]: e.target.value }) }); return <fieldset key={i} className="panel body" style={{ margin: 0 }}><legend><strong>{t('Step {v}', { v: i + 1 })}</strong></legend><div className="grid2">
       <Input label={t('Step name')} required {...bind('name')} /><Input label={t('Step name in Sinhala')} lang="si" {...bind('nameSi')} /><Select label={t('Approver')} options={KINDS.filter(([k]) => k !== 'HOST' || f.values.passType === 'VISITOR').map(([k, l]) => [k, t(l)])} {...bind('approverKind')} />
       {s.approverKind === 'ROLE' && <Select label={t('Role')} required empty={t('Choose')} options={roleOptions} {...bind('roleId')} />}{s.approverKind === 'USER' && <Select label={t('Person')} required empty={t('Choose')} options={(users.data ?? []).map((u) => [u.id, u.displayName])} {...bind('userId')} />}
@@ -39,11 +46,11 @@ function WorkflowForm({ w, onClose, onSaved }: { w: any; onClose: () => void; on
 }
 function WorkflowList() {
   const { toast } = useSession(), d = useData<any[]>('/workflows'), [form, setForm] = useState<any>(null), [del, setDel] = useState<any>(null);
-  return <><div className="filters"><Button variant="primary" icon="plus" onClick={() => setForm({})}>{t('Add department workflow')}</Button></div><Loaded of={d}><Table caption={t('Workflows')} rows={d.data ?? []} columns={[
-    { label: t('Pass type'), render: (r) => <PassTypeLabel type={r.passType} /> }, { label: t('Applies to'), render: (r) => r.departmentName ?? t('All departments') }, { label: t('Steps'), render: (r) => <Preview steps={r.steps} /> }, { label: t('Version'), right: true, render: (r) => r.version },
-    { label: '', render: (r) => <div className="row"><Button onClick={() => setForm(r)}>{t('Edit')}</Button>{r.departmentId && <Button variant="plain" onClick={() => setDel(r)}>{t('Remove')}</Button>}</div> }]} /></Loaded>
+  return <><div className="filters"><div className="full row"><Button variant="primary" icon="plus" onClick={() => setForm({})}>{t('Add department workflow')}</Button><Button icon="plus" onClick={() => setForm({ forEmployees: true })}>{t('Add workflow for chosen employees')}</Button></div></div><Loaded of={d}><Table caption={t('Workflows')} rows={d.data ?? []} columns={[
+    { label: t('Pass type'), render: (r) => <PassTypeLabel type={r.passType} /> }, { label: t('Applies to'), render: (r) => r.choiceId ? <div>{t('Chosen employees')}<div className="muted small">{t(r.name)}</div></div> : r.departmentName ?? t('All departments') }, { label: t('Steps'), render: (r) => <Preview steps={r.steps} /> }, { label: t('Version'), right: true, render: (r) => r.version },
+    { label: '', render: (r) => <div className="row"><Button onClick={() => setForm(r)}>{t('Edit')}</Button>{(r.departmentId || r.choiceId) && <Button variant="plain" onClick={() => setDel(r)}>{t('Remove')}</Button>}</div> }]} /></Loaded>
     {form && <WorkflowForm w={form} onClose={() => setForm(null)} onSaved={() => { setForm(null); toast(say('Workflow saved.')); d.reload(); }} />}
-    {del && <Confirm title={t('Remove this workflow?')} text={t('{departmentName} will use the default {toLowerCase} workflow.', { departmentName: del.departmentName, toLowerCase: typeName(del.passType) })} danger label={t('Remove')} onClose={() => setDel(null)} onConfirm={async () => { await api.del(`/workflows/${del.id}`); d.reload(); }} />}</>;
+    {del && <Confirm title={t('Remove this workflow?')} text={del.choiceId ? t('Employees who have it will use the workflow of their department.') : t('{departmentName} will use the default {toLowerCase} workflow.', { departmentName: del.departmentName, toLowerCase: typeName(del.passType) })} danger label={t('Remove')} onClose={() => setDel(null)} onConfirm={async () => { await api.del(`/workflows/${del.id}`); d.reload(); }} />}</>;
 }
 function ReasonForm({ r, onClose, onSaved }: { r: any; onClose: () => void; onSaved: () => void }) {
   const f = useForm<Record<string, any>>({ passType: 'EMPLOYEE', name: '', nameSi: '', returnRequired: true, attachmentRequired: false, isActive: true, ...r });

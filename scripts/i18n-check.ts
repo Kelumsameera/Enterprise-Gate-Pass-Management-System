@@ -1,7 +1,7 @@
 // Finds text people can see that has no Sinhala translation. Usage: npm run i18n:check   (--list prints what is missing as JSON)
 import { globSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
-import { PERMISSIONS, ROLES, SETTINGS } from '../backend/src/database/reference.ts';
+import { PERMISSIONS, READY_WORKFLOWS, ROLES, SETTINGS } from '../backend/src/database/reference.ts';
 import { ALL_TYPES, EVENT_TYPES, PASS_STATUSES, TYPE_NAMES, words } from '../shared/domain.ts';
 import { FIELDS, ITEM_FIELDS } from '../shared/fields.ts';
 import si from '../shared/si.json' with { type: 'json' };
@@ -37,6 +37,7 @@ for (const s of Object.values(TYPE_NAMES)) add(s, 'types');
 for (const f of [...Object.values(FIELDS), ...Object.values(ITEM_FIELDS)].flat()) { add(f.label, 'fields'); for (const [, label] of f.options ?? []) add(label, 'fields'); }
 for (const k of ['vehicle_types', 'scrap_categories', 'units']) for (const s of (SETTINGS[`lists.${k}`] as string).split('\n')) add(s, 'lists');
 for (const s of Object.values(PERMISSIONS)) add(s, 'permissions');
+for (const [name] of READY_WORKFLOWS) add(name, 'workflows');
 for (const r of ROLES) { add(r[1] as string, 'roles'); add(r[2] as string, 'roles'); }
 
 const dictionary = si as Record<string, string>, holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();

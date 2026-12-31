@@ -69,6 +69,20 @@ export const words = (s: string) => s === 'NON_RETURNABLE' ? 'Non-returnable' : 
 
 /** Vehicle numbers are compared without spaces and dashes: "CAB-1234" and "cab 1234" are the same vehicle. */
 export const vehicleKey = (s: string) => s.toUpperCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+/** Passes where one person or vehicle goes and comes back. Goods can come back in parts, so they have no single time away. */
+export const TIMED_TYPES: string[] = ['EMPLOYEE', 'VISITOR', 'VEHICLE', 'TEMPORARY_GUARDROOM'];
+type When = Date | string | null | undefined;
+/** The real times of a pass, counted from the first recorded movement and never from the planned start. Whole minutes.
+ * minutes is null when nobody recorded the way back, for example after a pass was revoked. */
+export function timeAway(p: { type: string; status: string; returnRequired?: boolean; movementCount?: number; startsAt: When; returnDueAt?: When; firstMovementAt?: When; lastMovementAt?: When }, now: number) {
+  if (!TIMED_TYPES.includes(p.type) || !p.returnRequired || !p.firstMovementAt) return null;
+  const ms = (v: When) => new Date(v!).getTime(), whole = (n: number) => Math.max(0, Math.floor(n / 60_000));
+  const left = ms(p.firstMovementAt), back = (p.movementCount ?? 0) > 1 && p.lastMovementAt ? ms(p.lastMovementAt) : null, running = back === null && p.status === 'ACTIVE';
+  const end = back ?? (running ? now : null), due = p.returnDueAt ? ms(p.returnDueAt) : null;
+  return { leftAt: new Date(left).toISOString(), backAt: back === null ? null : new Date(back).toISOString(), running, minutes: end === null ? null : whole(end - left),
+    planned: due === null || p.type === 'TEMPORARY_GUARDROOM' ? null : whole(due - ms(p.startsAt)), leftLate: p.type === 'TEMPORARY_GUARDROOM' ? 0 : whole(left - ms(p.startsAt)), backLate: end === null || due === null ? 0 : whole(end - due) };
+}
+
 /** Meter readings have one decimal, as on an odometer. */
 export const distance = (m: { start: number; end: number; reset?: { before: number; after: number } | null }) =>
   Math.round((m.reset ? m.reset.before - m.start + m.end - m.reset.after : m.end - m.start) * 10) / 10;

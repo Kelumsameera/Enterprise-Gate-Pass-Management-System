@@ -98,9 +98,9 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | Method | Path | Purpose | Access | Input |
 |---|---|---|---|---|
 | GET | `/employees` | Search employees | employee.view or employee.manage | ?page, ?pageSize, ?q, ?departmentId, ?status, ?sort |
-| POST | `/employees` | Create an employee | employee.manage | **employeeNo**, **fullName**, **departmentId**, designation, email, phone, joinedOn, supervisors |
+| POST | `/employees` | Create an employee | employee.manage | **employeeNo**, **fullName**, **departmentId**, designation, email, phone, joinedOn, supervisors, workflowId |
 | GET | `/employees/lookup` | Find active employees by name or number | signed in | ?q, ?id |
-| PUT | `/employees/{id}` | Update an employee | employee.manage | **employeeNo**, **fullName**, **departmentId**, designation, email, phone, joinedOn, supervisors |
+| PUT | `/employees/{id}` | Update an employee | employee.manage | **employeeNo**, **fullName**, **departmentId**, designation, email, phone, joinedOn, supervisors, workflowId |
 | POST | `/employees/{id}/status` | Activate or deactivate an employee. Deactivating also suspends their login. | employee.manage | **status** |
 | POST | `/employees/import` | Import employees from CSV or XLSX (all rows or none) | employee.manage | file |
 | GET | `/employees/export` | Export employee records | employee.manage | ?format |
@@ -264,7 +264,7 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | Method | Path | Purpose | Access | Input |
 |---|---|---|---|---|
 | GET | `/registrations` | People who asked for an account | registration.approve | ?page, ?pageSize, ?q, ?status |
-| POST | `/registrations/{id}/approve` | Create the account. Only people who manage accounts can give a role other than Employee | registration.approve | **employeeId**, **username**, roleIds |
+| POST | `/registrations/{id}/approve` | Create the account. Only people who manage accounts can give a role other than Employee | registration.approve | **employeeId**, **username**, workflowId, roleIds |
 | POST | `/registrations/{id}/reject` | Refuse an account request | registration.approve | **reason** |
 
 ## reports
@@ -336,6 +336,7 @@ Base path: `/api/v1`. The full OpenAPI 3.1 document, with every field's type and
 | Method | Path | Purpose | Access | Input |
 |---|---|---|---|---|
 | GET | `/workflows` | Active approval workflows with their steps | workflow.manage |  |
-| POST | `/workflows` | Save a workflow as a new version. Submitted requests keep the version they started with. | workflow.manage | **name**, **passType**, departmentId, **steps** |
+| POST | `/workflows` | Save a workflow as a new version. Submitted requests keep the version they started with. | workflow.manage | **name**, **passType**, departmentId, forEmployees, choiceId, **steps** |
 | GET | `/workflows/approvers` | Users who may be named in a workflow step | workflow.manage |  |
-| DELETE | `/workflows/{id}` | Remove a department-specific workflow; the default applies again | workflow.manage |  |
+| GET | `/workflows/choices` | Workflows that can be chosen for one employee | employee.manage or workflow.manage |  |
+| DELETE | `/workflows/{id}` | Remove a workflow of a department or of chosen employees; the default applies again | workflow.manage |  |

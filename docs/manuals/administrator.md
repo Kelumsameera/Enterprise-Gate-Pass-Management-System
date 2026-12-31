@@ -45,6 +45,8 @@ Database, email and encryption settings are on the server, not here.
 | Someone leaves the company | **Employees > Deactivate**. This also blocks their sign-in |
 | Change who approves | **Departments**, or the employee's own record for an exception |
 | Other steps for one department | **Workflows > Add department workflow** |
+| Other steps for one employee | **Employees > Edit > Approval workflow**. Make more choices with **Workflows > Add workflow for chosen employees** |
+| How long people were outside | **Reports > Employee time outside**. It counts from the recorded exit |
 | Add a vehicle, or record a new odometer | **Vehicles** |
 | Old passes with no official type | **Gate passes**, status "Old passes without an official type", then **Choose official type** |
 | Who changed something | **Audit log** |

@@ -19,7 +19,7 @@ Indexes: code (unique); name (unique)
 
 ### employees
 
-`_id` number, `employeeNo` string, `noKey` string, `fullName` string, `departmentId` number, `designation` string, `email` empty, `phone` empty, `status` string, `joinedOn` empty, `supervisors` object, `createdAt` time, `updatedAt` time, `limitCheckedAt` time
+`_id` number, `employeeNo` string, `noKey` string, `fullName` string, `departmentId` number, `designation` string, `email` empty, `phone` empty, `status` string, `joinedOn` empty, `supervisors` object, `workflowId` number, `createdAt` time, `updatedAt` time, `limitCheckedAt` time
 
 Indexes: noKey (unique); departmentId + status; fullName + _id
 
@@ -76,9 +76,9 @@ Required by the database: code, name, direction
 
 ### workflows
 
-`_id` number, `name` string, `passType` string, `departmentId` empty, `version` number, `isActive` boolean, `createdBy` empty, `createdAt` time, `steps` list, `steps[].name` string, `steps[].nameSi` string, `steps[].approverKind` string, `steps[].roleId` number, `steps[].userId` empty, `steps[].fallbackRoleId` empty, `steps[].remindAfterHours` number, `steps[].escalateAfterHours` empty, `steps[].escalationRoleId` empty
+`_id` number, `name` string, `passType` string, `departmentId` empty, `choiceId` number, `version` number, `isActive` boolean, `createdBy` empty, `createdAt` time, `steps` list, `steps[].name` string, `steps[].nameSi` string, `steps[].approverKind` string, `steps[].roleId` number, `steps[].userId` empty, `steps[].fallbackRoleId` empty, `steps[].remindAfterHours` number, `steps[].escalateAfterHours` empty, `steps[].escalationRoleId` empty
 
-Indexes: passType + departmentId (unique)
+Indexes: passType + departmentId + choiceId (unique)
 
 ### pass_reasons
 
@@ -90,7 +90,7 @@ Indexes: passType + name (unique)
 
 `_id` number, `passNo` string, `type` string, `status` string, `requesterId` number, `departmentId` number, `reasonId` number, `purpose` string, `gateId` number, `firstDirection` string, `returnRequired` boolean, `startsAt` time, `returnDueAt` time, `details` object, `responsibleEmployeeId` number, `vehicleNo` string, `vehicleKey` string, `linkedPassId` empty, `items` list, `title` string, `employee` object, `employee.employeeId` number, `employee.employeeNo` string, `employee.fullName` string, `employee.designation` string, `approvals` list, `approvals[].id` number, `approvals[].workflowId` number, `approvals[].stepNo` number, `approvals[].name` string, `approvals[].nameSi` string, `approvals[].approverKind` string, `approvals[].status` string, `approvals[].assignees` list, `approvals[].activatedAt` time, `approvals[].decidedBy` number, `approvals[].onBehalfOf` empty, `approvals[].decidedAt` time, `approvals[].comment` empty, `approvals[].remindAfterHours` number, `approvals[].escalateAfterHours` empty, `approvals[].escalationRoleId` empty, `approvals[].remindedAt` empty, `approvals[].escalatedAt` empty, `qr` list, `history` list, `history[].from` string, `history[].to` string, `history[].at` time, `history[].actorId` number, `history[].note` empty, `validFrom` time, `validUntil` time, `submittedAt` time, `issuedAt` time, `completedAt` time, `closedReason` empty, `overdueNotifiedAt` empty, `dueSoonNotifiedAt` empty, `movementCount` number, `firstMovementAt` time, `lastMovementAt` time, `firstGateId` number, `createdAt` time, `updatedAt` time, `details.person` string, `details.direction` string, `details.remarks` string, `recordedEmployeeId` empty, `recipients` list, `acknowledged` list, `details.groupSize` number, `visitor` object, `visitor.visitorName` string, `visitor.company` string, `visitor.contactEnc` empty, `visitor.hostEmployeeId` number, `visitor.vehicleNo` empty, `visitor.badgeNo` empty, `qr[].hash` string, `qr[].enc` string, `qr[].createdAt` time, `qr[].revokedAt` time, `details.shipmentType` string, `details.shipmentNo` string, `details.customer` string, `details.destination` string, `details.deliveryNote` string, `items[].id` number, `items[].lineNo` number, `items[].code` string, `items[].description` string, `items[].quantity` number, `items[].uom` string, `items[].batchNo` empty, `items[].cartons` number, `items[].remarks` empty, `items[].returnedQty` number, `details.category` string, `details.buyer` string, `details.driverName` string, `items[].grossWeight` number, `items[].tareWeight` number, `items[].rate` number, `items[].value` object, `details.party` string, `items[].assetNo` empty, `items[].serialNo` empty, `items[].condition` empty, `items[].verifiedQty` number, `details.ownership` string, `details.vehicleType` string, `details.trip` string, `details.hiringCompany` string, `meter` object, `meter.unit` string, `meter.start` number, `meter.startAt` time, `meter.startBy` number, `meter.startPhotoId` empty, `meter.end` number, `meter.endAt` time, `meter.endBy` number, `meter.endPhotoId` empty, `meter.distance` number, `meter.reset` empty, `meter.corrections` list
 
-Indexes: passNo (unique); qr.hash (unique); status + type; requesterId + _id; departmentId + _id; createdAt; submittedAt; returnDueAt + status; employee.employeeId; visitor.hostEmployeeId; responsibleEmployeeId; vehicleKey + status; linkedPassId; recipients; type + meter.startAt; approvals.id; approvals.assignees + status; approvals.decidedBy
+Indexes: passNo (unique); qr.hash (unique); status + type; type + firstMovementAt; requesterId + _id; departmentId + _id; createdAt; submittedAt; returnDueAt + status; employee.employeeId; visitor.hostEmployeeId; responsibleEmployeeId; vehicleKey + status; linkedPassId; recipients; type + meter.startAt; approvals.id; approvals.assignees + status; approvals.decidedBy
 
 Required by the database: passNo, type, status, requesterId, departmentId, reasonId, startsAt, title
 

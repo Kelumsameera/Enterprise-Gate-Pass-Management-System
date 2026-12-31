@@ -1,6 +1,6 @@
 import type { ReportInfo } from '../../../shared/api.ts';
 import { z } from 'zod';
-import { ALL_TYPES, PASS_STATUSES, PENDING_STATUSES, vehicleKey, words } from '../../../shared/domain.ts';
+import { ALL_TYPES, PASS_STATUSES, PENDING_STATUSES, timeAway, vehicleKey, words } from '../../../shared/domain.ts';
 import { c, db, type Name } from '../database/db.ts';
 import { Page } from '../middleware/page.ts';
 import { can, pageQuery, route } from '../middleware/route.ts';
@@ -75,6 +75,14 @@ const movements = (title: string, type?: string): Report => ({
 const REPORTS: Record<string, Report> = {
   movements: movements('All gate movements'),
   'employee-movements': movements('Employee movements', 'EMPLOYEE'),
+  /** Counted from when the person really left, not from the planned time. Someone still outside is counted up to now. */
+  'time-outside': {
+    title: 'Employee time outside', filters: ['from', 'to', 'departmentId'], from: 'gate_passes', match: (f, u) => passes(u, { ...f, type: 'EMPLOYEE' }, { firstMovementAt: { $type: 'date' }, returnRequired: true }, between('firstMovementAt', f.from, f.to)),
+    columns: [['leftAt', 'Left at', 'time', 'firstMovementAt'], ['passNo', 'Pass no.', '', 'passNo'], ['title', 'Person', '', 'title'], ['employeeNo', 'Employee no.', '', 'employee.employeeNo'], ['backAt', 'Came back at', 'time'], ['minutes', 'Time outside (min)', 'number'], ['department', 'Department'], ['reason', 'Reason'], ['startsAt', 'Expected', 'time', 'startsAt'], ['leftLate', 'Left late (min)', 'number'],
+      ['returnDueAt', 'Return due', 'time', 'returnDueAt'], ['planned', 'Approved time (min)', 'number'], ['backLate', 'Back late (min)', 'number'], ['status', 'Status', 'code', 'status']],
+    joins: [['departments', 'departmentId', 'department'], ['pass_reasons', 'reasonId', 'reason']],
+    row: (p) => { const a = timeAway(p, Date.now())!; return { ...p, ...a, leftAt: p.firstMovementAt, backAt: a.backAt && p.lastMovementAt, employeeNo: p.employee?.employeeNo }; },
+  },
   'visitor-movements': movements('Visitor movements', 'VISITOR'),
   'guardroom-records': { ...passReport('Temporary guardroom records', () => ({ type: 'TEMPORARY_GUARDROOM' }), 'createdAt', ['from', 'to', 'departmentId', 'status']),
     columns: [['passNo', 'Pass no.', '', 'passNo'], ['createdAt', 'Recorded', 'time', 'createdAt'], ['title', 'Person', '', 'title'], ['department', 'Department'], ['reason', 'Reason'], ['gate', 'Gate'], ['requester', 'Recorded by'], ['status', 'Status', 'code', 'status'], ['informed', 'People informed', 'number'], ['read', 'Acknowledged', 'number']],
@@ -192,7 +200,7 @@ async function run(key: string, r: Report, f: Filters, u: User, sort: string | u
 }
 
 /** Where a report is found in the list. */
-const group = (key: string) => /vehicle|distance|journey|meter/.test(key) ? 'Vehicles and distance' : /returnable|scrap|shipments/.test(key) ? 'Goods' : /^(audit|incidents|incident-summary|deliveries)$/.test(key) ? 'Security and system' : /movements|guardroom|gates/.test(key) ? 'Movements' : 'Requests and approvals';
+const group = (key: string) => /vehicle|distance|journey|meter/.test(key) ? 'Vehicles and distance' : /returnable|scrap|shipments/.test(key) ? 'Goods' : /^(audit|incidents|incident-summary|deliveries)$/.test(key) ? 'Security and system' : /movements|guardroom|gates|time-outside/.test(key) ? 'Movements' : 'Requests and approvals';
 route('GET /reports', {
   summary: 'Reports available to me', perm: 'report.view',
   handler: ({ user }): ReportInfo[] => Object.entries(REPORTS).filter(([, r]) => allowed(user, r)).map(([key, r]) => ({ key, group: tr(group(key)), title: tr(r.title), filters: r.filters })),

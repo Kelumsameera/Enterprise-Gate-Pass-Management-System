@@ -133,8 +133,10 @@ export async function activateStep(t: Tx, pass: Pass, approval: Approval, actor:
 
 /** The steps of a request and who would decide each. A step without anyone has no assignees. Submitting uses the same plan, so a preview cannot differ from it. */
 export async function planRoute(t: Tx, pass: Asked) {
-  const flows = await c.workflows.find({ isActive: true, passType: pass.type, departmentId: { $in: [pass.departmentId, null] } }, t.o).toArray();
-  const flow = flows.find((f) => f.departmentId) ?? flows[0];
+  // A workflow chosen for this employee comes first, then the department's, then the default. One that was removed no longer counts.
+  const own = pass.type === 'EMPLOYEE' && pass.employee ? (await c.employees.findOne({ _id: pass.employee.employeeId }, { ...t.o, projection: { workflowId: 1 } }))?.workflowId : null;
+  const flows = await c.workflows.find({ isActive: true, passType: pass.type, $or: [{ choiceId: null, departmentId: { $in: [pass.departmentId, null] } }, ...(own ? [{ choiceId: own }] : [])] }, t.o).toArray();
+  const flow = flows.find((f) => f.choiceId) ?? flows.find((f) => f.departmentId) ?? flows[0];
   if (!flow?.steps.length) throw invalid('No approval workflow is configured for this pass type.');
   const find = await approverFinder(t, pass), excluded = holders(pass), distinct = getSettings()['approval.distinct_approvers'];
   const steps = flow.steps.map((step: any) => {
